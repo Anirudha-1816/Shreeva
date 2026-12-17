@@ -1,0 +1,117 @@
+import { lazy, Suspense } from 'react';
+import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { useAuth } from './features/auth/AuthContext';
+import DashboardLayout from './features/layout/DashboardLayout';
+
+const Login = lazy(() => import('./features/auth/pages/Login'));
+const Signup = lazy(() => import('./features/auth/pages/Signup'));
+const Landing = lazy(() => import('./Pages/Landing/Landing'));
+
+// Dashboard pages
+const Dashboard = lazy(() => import('./features/dashboard/Dashboard'));
+const TasksPage = lazy(() => import('./features/tasks/TasksPage'));
+const HabitsPage = lazy(() => import('./features/habits/HabitsPage'));
+const FinancePage = lazy(() => import('./features/finance/FinancePage'));
+const FitnessPage = lazy(() => import('./features/fitness/FitnessPage'));
+const FoodPage = lazy(() => import('./features/food/FoodPage'));
+const SleepPage = lazy(() => import('./features/sleep/SleepPage'));
+const SmokingPage = lazy(() => import('./features/smoking/SmokingPage'));
+const JournalPage = lazy(() => import('./features/journal/JournalPage'));
+const NotesPage = lazy(() => import('./features/notes/NotesPage'));
+const GoalsPage = lazy(() => import('./features/goals/GoalsPage'));
+const QuestsPage = lazy(() => import('./features/quests/QuestsPage'));
+const ReviewsPage = lazy(() => import('./features/reviews/ReviewsPage'));
+const LeaderboardPage = lazy(() => import('./features/leaderboard/LeaderboardPage'));
+const SettingsPage = lazy(() => import('./features/settings/SettingsPage'));
+
+function ProtectedRoute({ children }) {
+  const { user, loading } = useAuth();
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-[var(--color-ink)] flex items-center justify-center">
+        <div className="w-8 h-8 border-2 border-[var(--color-accent)] border-t-transparent rounded-full animate-spin" />
+      </div>
+    );
+  }
+
+  if (!user) {
+    return <Navigate to="/login" replace />;
+  }
+
+  return children;
+}
+
+function PublicRoute({ children }) {
+  const { user, loading } = useAuth();
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-[var(--color-ink)] flex items-center justify-center">
+        <div className="w-8 h-8 border-2 border-[var(--color-accent)] border-t-transparent rounded-full animate-spin" />
+      </div>
+    );
+  }
+
+  if (user) {
+    return <Navigate to="/app/dashboard" replace />;
+  }
+
+  return children;
+}
+
+export default function App() {
+  return (
+    <BrowserRouter>
+      <div className="min-h-screen bg-[var(--color-ink)]">
+        <Suspense
+          fallback={(
+            <div
+              className="min-h-screen flex items-center justify-center text-[var(--color-muted)]"
+              role="status"
+            >
+              Loading page…
+            </div>
+          )}
+        >
+          <Routes>
+            <Route path="/" element={<Landing />} />
+            <Route path="/login" element={
+              <PublicRoute>
+                <Login />
+              </PublicRoute>
+            } />
+            <Route path="/signup" element={
+              <PublicRoute>
+                <Signup />
+              </PublicRoute>
+            } />
+            {/* Legacy redirect */}
+            <Route path="/dashboard" element={<Navigate to="/app/dashboard" replace />} />
+
+            {/* App routes with sidebar layout */}
+            <Route element={<ProtectedRoute><DashboardLayout /></ProtectedRoute>}>
+              <Route path="/app/dashboard" element={<Dashboard />} />
+              <Route path="/app/tasks" element={<TasksPage />} />
+              <Route path="/app/habits" element={<HabitsPage />} />
+              <Route path="/app/finance" element={<FinancePage />} />
+              <Route path="/app/fitness" element={<FitnessPage />} />
+              <Route path="/app/food" element={<FoodPage />} />
+              <Route path="/app/sleep" element={<SleepPage />} />
+              <Route path="/app/smoking" element={<SmokingPage />} />
+              <Route path="/app/journal" element={<JournalPage />} />
+              <Route path="/app/notes" element={<NotesPage />} />
+              <Route path="/app/goals" element={<GoalsPage />} />
+              <Route path="/app/quests" element={<QuestsPage />} />
+              <Route path="/app/reviews" element={<ReviewsPage />} />
+              <Route path="/app/leaderboard" element={<LeaderboardPage />} />
+              <Route path="/app/settings" element={<SettingsPage />} />
+            </Route>
+
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        </Suspense>
+      </div>
+    </BrowserRouter>
+  );
+}

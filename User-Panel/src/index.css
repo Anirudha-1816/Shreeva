@@ -1,4 +1,0 @@
-@import "tailwindcss";
-/* add to src/index.css (below the @tailwind lines) */
-@import url("https://fonts.googleapis.com/css2?family=Anton&family=Inter:wght@400;600&display=swap");
-body { font-family: "Inter", sans-serif; background: #000; }

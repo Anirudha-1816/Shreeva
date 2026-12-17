@@ -1,0 +1,95 @@
+import axios, { AxiosError } from 'axios';
+import { getApiErrorMessage } from './response';
+
+const api = axios.create({
+  baseURL: import.meta.env.VITE_API_URL || '/api/v1',
+  withCredentials: true,
+  headers: {
+    'Content-Type': 'application/json',
+  },
+});
+
+let refreshPromise;
+const rateLimitCooldowns = new Map();
+
+const getRateLimitScope = (url = '') => {
+  const path = url.split('?')[0].replace(/^\/+/, '');
+  if (/^auth\/(login|signup|refresh|logout)(\/|$)/.test(path)) return 'auth-mutations';
+  if (/^auth\/me(\/|$)/.test(path)) return 'auth-read';
+  return 'api';
+};
+
+const getRetryAfterMs = (headers) => {
+  const value = headers?.['retry-after'];
+  if (value === undefined) return 0;
+
+  const seconds = Number(value);
+  const retryAt = Number.isFinite(seconds)
+    ? Date.now() + seconds * 1000
+    : Date.parse(value);
+  return Number.isFinite(retryAt) ? Math.max(0, retryAt - Date.now()) : 0;
+};
+
+api.interceptors.request.use((config) => {
+  const scope = getRateLimitScope(config.url);
+  const cooldownUntil = rateLimitCooldowns.get(scope);
+  if (!cooldownUntil) return config;
+  if (cooldownUntil <= Date.now()) {
+    rateLimitCooldowns.delete(scope);
+    return config;
+  }
+
+  const retryAfter = Math.max(1, Math.ceil((cooldownUntil - Date.now()) / 1000));
+  const error = new AxiosError('Request paused until the server rate limit resets.', 'ERR_RATE_LIMITED', config);
+  error.response = {
+    status: 429,
+    statusText: 'Too Many Requests',
+    headers: { 'retry-after': String(retryAfter) },
+    data: { success: false, message: 'Too many requests, please try again later.' },
+    config,
+  };
+  return Promise.reject(error);
+});
+
+api.interceptors.response.use(
+  (response) => response,
+  async (error) => {
+    if (error.response?.status === 429) {
+      const retryAfterMs = getRetryAfterMs(error.response.headers);
+      if (retryAfterMs > 0) {
+        const scope = getRateLimitScope(error.config?.url);
+        const cooldownUntil = Date.now() + retryAfterMs;
+        rateLimitCooldowns.set(scope, Math.max(rateLimitCooldowns.get(scope) || 0, cooldownUntil));
+      }
+
+      const data = error.response.data;
+      error.response.data = {
+        ...(data && typeof data === 'object' && !Array.isArray(data) ? data : {}),
+        success: false,
+        message: getApiErrorMessage(error, 'Too many requests, please try again later.'),
+      };
+      error.message = error.response.data.message;
+    }
+
+    const originalRequest = error.config;
+    const requestUrl = originalRequest?.url || '';
+    const isAuthRequest = /^\/?auth\/(login|signup|refresh|logout)(\/|$)/.test(requestUrl);
+    if (error.response?.status === 401 && originalRequest && !originalRequest._retry && !isAuthRequest) {
+      originalRequest._retry = true;
+      try {
+        if (!refreshPromise) {
+          refreshPromise = api.post('/auth/refresh').finally(() => {
+            refreshPromise = null;
+          });
+        }
+        await refreshPromise;
+        return api(originalRequest);
+      } catch (refreshError) {
+        return Promise.reject(refreshError);
+      }
+    }
+    return Promise.reject(error);
+  }
+);
+
+export default api;

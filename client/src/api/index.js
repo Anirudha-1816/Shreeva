@@ -1,0 +1,177 @@
+import api from './axios';
+import { apiRequest } from './response';
+
+// ==================== AUTH ====================
+export const authApi = {
+  login: (email, password) => api.post('/auth/login', { email, password }),
+  signup: (data) => api.post('/auth/signup', data),
+  logout: () => api.post('/auth/logout'),
+  refresh: () => api.post('/auth/refresh'),
+  me: () => api.get('/auth/me'),
+};
+
+// ==================== DASHBOARD ====================
+export const dashboardApi = {
+  getSummary: (config = {}) => apiRequest(api.get('/dashboard', config)),
+};
+
+// ==================== TASKS ====================
+export const tasksApi = {
+  getAll: (params = {}, config = {}) => apiRequest(api.get('/tasks', { ...config, params })),
+  getToday: (params = {}, config = {}) => apiRequest(api.get('/tasks/today', { ...config, params })),
+  getOverdue: (config = {}) => apiRequest(api.get('/tasks/overdue', config)),
+  create: (data) => apiRequest(api.post('/tasks', data)),
+  complete: (id) => apiRequest(api.patch(`/tasks/${id}/complete`)),
+  update: (id, data) => apiRequest(api.put(`/tasks/${id}`, data)),
+  delete: (id) => apiRequest(api.delete(`/tasks/${id}`)),
+};
+
+// ==================== HABITS ====================
+export const habitsApi = {
+  getAll: (config = {}) => apiRequest(api.get('/habits', config)),
+  getTodaysCount: (config = {}) => apiRequest(api.get('/habits/today-count', config)),
+  create: (data) => apiRequest(api.post('/habits', data)),
+  log: (habitId, data = {}) => apiRequest(api.post(`/habits/${habitId}/log`, data)),
+  update: (habitId, data) => apiRequest(api.put(`/habits/${habitId}`, data)),
+  delete: (habitId) => apiRequest(api.delete(`/habits/${habitId}`)),
+  deleteLog: (habitId, logId) => apiRequest(api.delete(`/habits/${habitId}/logs/${logId}`)),
+};
+
+// ==================== FINANCE ====================
+export const financeApi = {
+  // Transactions
+  getTransactions: (params = {}, config = {}) => apiRequest(api.get('/finance/transactions', { ...config, params })),
+  createTransaction: (data) => apiRequest(api.post('/finance/transactions', data)),
+  getMonthlySummary: (params = {}, config = {}) => apiRequest(api.get('/finance/summary/monthly', { ...config, params })),
+
+  // Categories
+  getCategories: (type, config = {}) => apiRequest(api.get('/finance/categories', { ...config, params: { type } })),
+  createCategory: (data) => apiRequest(api.post('/finance/categories', data)),
+
+  // Budgets
+  getBudgets: (period, config = {}) => apiRequest(api.get('/finance/budgets', { ...config, params: { period } })),
+  createBudget: (data) => apiRequest(api.post('/finance/budgets', data)),
+  getBudgetStatus: (categoryId, config = {}) => apiRequest(api.get(`/finance/budgets/${categoryId}/status`, config)),
+
+  // Savings Goals
+  getSavingsGoals: (config = {}) => apiRequest(api.get('/finance/savings', config)),
+  createSavingsGoal: (data) => apiRequest(api.post('/finance/savings', data)),
+  addToSavings: (goalId, amount) => apiRequest(api.post(`/finance/savings/${goalId}/add`, { amount })),
+
+  // Export
+  exportCSV: (params = {}) => apiRequest(api.get('/finance/export/csv', { params })),
+};
+
+// ==================== SLEEP ====================
+export const sleepApi = {
+  log: (data) => apiRequest(api.post('/sleep', data)),
+  getHistory: (days = 30, config = {}) => apiRequest(api.get('/sleep/history', { ...config, params: { days } })),
+  getWeeklySummary: (config = {}) => apiRequest(api.get('/sleep/weekly-summary', config)),
+};
+
+// ==================== FOOD / MEALS ====================
+export const foodApi = {
+  // Meals
+  logMeal: (data) => apiRequest(api.post('/food/meals', data)),
+  getMealsByDay: (date, config = {}) => apiRequest(api.get('/food/meals', { ...config, params: { date } })),
+  toggleFavorite: (mealId) => apiRequest(api.patch(`/food/meals/${mealId}/favorite`)),
+
+  // Water
+  logWater: (amount) => apiRequest(api.post('/food/water', { amount })),
+  getWaterSummary: (config = {}) => apiRequest(api.get('/food/water/summary', config)),
+};
+
+// ==================== SMOKING ====================
+export const smokingApi = {
+  initProfile: (mode, options) => apiRequest(api.post('/smoking/profile', { mode, options })),
+  getProfile: (config = {}) => apiRequest(api.get('/smoking/profile', config)),
+  logCigarette: (data) => apiRequest(api.post('/smoking/log', data)),
+  logCraving: (data) => apiRequest(api.post('/smoking/craving', data)),
+  getStats: (config = {}) => apiRequest(api.get('/smoking/stats', config)),
+  updateProfile: (data) => apiRequest(api.put('/smoking/profile', data)),
+  resetProgress: () => apiRequest(api.delete('/smoking/reset')),
+};
+
+// ==================== FITNESS ====================
+export const fitnessApi = {
+  getSplits: (config = {}) => apiRequest(api.get('/fitness/splits', config)),
+  getPredefinedSplits: (config = {}) => apiRequest(api.get('/fitness/splits/predefined', config)),
+  usePredefinedSplit: (predefinedId, data) => apiRequest(api.post(`/fitness/splits/predefined/${predefinedId}/use`, data)),
+  createSplit: (data) => apiRequest(api.post('/fitness/splits', data)),
+  updateSplit: (id, data) => apiRequest(api.put(`/fitness/splits/${id}`, data)),
+  deleteSplit: (id) => apiRequest(api.delete(`/fitness/splits/${id}`)),
+  setActiveSplit: (id, data) => apiRequest(api.patch(`/fitness/splits/${id}/active`, data)),
+  getExercises: (config = {}) => apiRequest(api.get('/fitness/exercises', config)),
+  searchExercises: (q, config = {}) => apiRequest(api.get('/fitness/exercises/search', { ...config, params: { q } })),
+  createCustomExercise: (data) => apiRequest(api.post('/fitness/exercises', data)),
+  logWorkout: (data) => apiRequest(api.post('/fitness/workouts', data)),
+  getWorkoutHistory: (days = 30, config = {}) => apiRequest(api.get('/fitness/workouts', { ...config, params: { days } })),
+  deleteProgress: () => apiRequest(api.delete('/fitness/progress')),
+  getSkippedWorkoutDays: (config = {}) => apiRequest(api.get('/fitness/workouts/skipped-days', config)),
+  skipWorkoutDay: (data) => apiRequest(api.post('/fitness/workouts/skip', data)),
+  skipWorkoutExercise: (data) => apiRequest(api.post('/fitness/workouts/skip-exercise', data)),
+  recordBodyMetric: (data) => apiRequest(api.post('/fitness/metrics', data)),
+  getBodyMetrics: (days = 90, config = {}) => apiRequest(api.get('/fitness/metrics', { ...config, params: { days } })),
+};
+
+// ==================== JOURNAL ====================
+export const journalApi = {
+  createEntry: (data) => apiRequest(api.post('/journal', data)),
+  getEntries: (params = {}, config = {}) => apiRequest(api.get('/journal', { ...config, params })),
+  getMoodTrend: (days = 30, config = {}) => apiRequest(api.get('/journal/mood-trend', { ...config, params: { days } })),
+  updateEntry: (id, data) => apiRequest(api.put(`/journal/${id}`, data)),
+  deleteEntry: (id) => apiRequest(api.delete(`/journal/${id}`)),
+  getTags: (config = {}) => apiRequest(api.get('/journal/tags', config)),
+};
+
+// ==================== GOALS ====================
+export const goalsApi = {
+  getAll: (params = {}, config = {}) => apiRequest(api.get('/goals', { ...config, params })),
+  create: (data) => apiRequest(api.post('/goals', data)),
+  getById: (id, config = {}) => apiRequest(api.get(`/goals/${id}`, config)),
+  update: (id, data) => apiRequest(api.put(`/goals/${id}`, data)),
+  delete: (id) => apiRequest(api.delete(`/goals/${id}`)),
+  completeMilestone: (id, milestoneId) => apiRequest(api.post(`/goals/${id}/milestones/${milestoneId}/complete`)),
+};
+
+// ==================== NOTES ====================
+export const notesApi = {
+  getAll: (params = {}, config = {}) => apiRequest(api.get('/notes', { ...config, params })),
+  create: (data) => apiRequest(api.post('/notes', data)),
+  update: (id, data) => apiRequest(api.put(`/notes/${id}`, data)),
+  delete: (id) => apiRequest(api.delete(`/notes/${id}`)),
+  pin: (id) => apiRequest(api.patch(`/notes/${id}/pin`)),
+  unpin: (id) => apiRequest(api.patch(`/notes/${id}/unpin`)),
+};
+
+// ==================== QUESTS ====================
+export const questsApi = {
+  getDaily: (config = {}) => apiRequest(api.get('/quests/daily', config)),
+  getWeeklyChallenge: (config = {}) => apiRequest(api.get('/quests/weekly', config)),
+  complete: (questKey) => apiRequest(api.post(`/quests/${questKey}/complete`)),
+};
+
+// ==================== REVIEWS ====================
+export const reviewsApi = {
+  getDaily: (params = {}, config = {}) => apiRequest(api.get('/reviews/daily', { ...config, params })),
+  createDaily: (data) => apiRequest(api.post('/reviews/daily', data)),
+  updateDaily: (id, data) => apiRequest(api.put(`/reviews/daily/${id}`, data)),
+  getWeekly: (params = {}, config = {}) => apiRequest(api.get('/reviews/weekly', { ...config, params })),
+  createWeekly: (data) => apiRequest(api.post('/reviews/weekly', data)),
+  updateWeekly: (id, data) => apiRequest(api.put(`/reviews/weekly/${id}`, data)),
+};
+
+// ==================== LEADERBOARD ====================
+export const leaderboardApi = {
+  getLeaderboard: (params = {}, config = {}) => apiRequest(api.get('/leaderboard', { ...config, params })),
+  getUserRanking: (period = 'all_time', config = {}) => apiRequest(api.get('/leaderboard/me', { ...config, params: { period } })),
+};
+
+// ==================== SETTINGS ====================
+export const settingsApi = {
+  getSettings: (config = {}) => apiRequest(api.get('/settings', config)),
+  updateSettings: (data) => apiRequest(api.put('/settings', data)),
+  toggleModule: (module, enabled) => apiRequest(api.patch(`/settings/modules/${module}`, { enabled })),
+  exportData: () => apiRequest(api.get('/settings/export')),
+  deleteAccount: () => apiRequest(api.delete('/settings')),
+};
