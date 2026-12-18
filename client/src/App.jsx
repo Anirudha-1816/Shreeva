@@ -29,7 +29,7 @@ function ProtectedRoute({ children }) {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-[var(--color-ink)] flex items-center justify-center">
+      <div className="min-h-[100dvh] bg-[var(--color-ink)] flex items-center justify-center">
         <div className="w-8 h-8 border-2 border-[var(--color-accent)] border-t-transparent rounded-full animate-spin" />
       </div>
     );
@@ -47,7 +47,7 @@ function PublicRoute({ children }) {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-[var(--color-ink)] flex items-center justify-center">
+      <div className="min-h-[100dvh] bg-[var(--color-ink)] flex items-center justify-center">
         <div className="w-8 h-8 border-2 border-[var(--color-accent)] border-t-transparent rounded-full animate-spin" />
       </div>
     );
@@ -63,11 +63,11 @@ function PublicRoute({ children }) {
 export default function App() {
   return (
     <BrowserRouter>
-      <div className="min-h-screen bg-[var(--color-ink)]">
+      <div className="min-h-[100dvh] bg-[var(--color-ink)]">
         <Suspense
           fallback={(
             <div
-              className="min-h-screen flex items-center justify-center text-[var(--color-muted)]"
+              className="min-h-[100dvh] flex items-center justify-center text-[var(--color-muted)]"
               role="status"
             >
               Loading page…

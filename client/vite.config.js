@@ -4,6 +4,7 @@ import { VitePWA } from 'vite-plugin-pwa'
 import { defineConfig, loadEnv } from 'vite'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { createPwaConfig } from './pwa.config.js'
 
 const clientDirectory = dirname(fileURLToPath(import.meta.url))
 
@@ -17,27 +18,7 @@ export default defineConfig(({ mode }) => {
     plugins: [
       react(),
       tailwindcss(),
-      VitePWA({
-        registerType: 'autoUpdate',
-        manifest: {
-          name: 'SHEEVA',
-          short_name: 'SHEEVA',
-          description: 'Manage Your Life. Master Your Habits. Level Up Yourself.',
-          theme_color: '#0A0A0B',
-          background_color: '#0A0A0B',
-          display: 'standalone',
-          scope: '/',
-          start_url: '/',
-          icons: [
-            {
-              src: '/icons.svg',
-              sizes: 'any',
-              type: 'image/svg+xml',
-              purpose: 'any maskable',
-            },
-          ],
-        },
-      }),
+      VitePWA(createPwaConfig()),
     ],
     server: {
       host: true,

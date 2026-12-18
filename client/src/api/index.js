@@ -96,22 +96,70 @@ export const smokingApi = {
 export const fitnessApi = {
   getSplits: (config = {}) => apiRequest(api.get('/fitness/splits', config)),
   getPredefinedSplits: (config = {}) => apiRequest(api.get('/fitness/splits/predefined', config)),
-  usePredefinedSplit: (predefinedId, data) => apiRequest(api.post(`/fitness/splits/predefined/${predefinedId}/use`, data)),
+  usePredefinedSplit: (predefinedId) => apiRequest(api.post(`/fitness/splits/predefined/${predefinedId}/use`)),
   createSplit: (data) => apiRequest(api.post('/fitness/splits', data)),
   updateSplit: (id, data) => apiRequest(api.put(`/fitness/splits/${id}`, data)),
   deleteSplit: (id) => apiRequest(api.delete(`/fitness/splits/${id}`)),
-  setActiveSplit: (id, data) => apiRequest(api.patch(`/fitness/splits/${id}/active`, data)),
+  setActiveSplit: (id) => apiRequest(api.patch(`/fitness/splits/${id}/active`)),
   getExercises: (config = {}) => apiRequest(api.get('/fitness/exercises', config)),
   searchExercises: (q, config = {}) => apiRequest(api.get('/fitness/exercises/search', { ...config, params: { q } })),
   createCustomExercise: (data) => apiRequest(api.post('/fitness/exercises', data)),
   logWorkout: (data) => apiRequest(api.post('/fitness/workouts', data)),
   getWorkoutHistory: (days = 30, config = {}) => apiRequest(api.get('/fitness/workouts', { ...config, params: { days } })),
+  startWorkoutSession: (data) => apiRequest(api.post('/fitness/workouts/sessions', data)),
+  getActiveWorkoutSession: (config = {}) => apiRequest(api.get('/fitness/workouts/sessions/active', config)),
+  getWorkoutSessions: (days = 30, config = {}) => apiRequest(
+    api.get('/fitness/workouts/sessions', { ...config, params: { days } })
+  ),
+  getWorkoutSession: (sessionId, config = {}) => apiRequest(
+    api.get(`/fitness/workouts/sessions/${sessionId}`, config)
+  ),
+  updateWorkoutSession: (sessionId, data) => apiRequest(
+    api.put(`/fitness/workouts/sessions/${sessionId}`, data)
+  ),
+  editCompletedWorkoutSession: (sessionId, data) => apiRequest(
+    api.patch(`/fitness/workouts/sessions/${sessionId}`, data)
+  ),
+  finishWorkoutSession: (sessionId, data) => apiRequest(
+    api.post(`/fitness/workouts/sessions/${sessionId}/finish`, data)
+  ),
+  skipWorkoutSession: (sessionId, data = {}) => apiRequest(
+    api.post(`/fitness/workouts/sessions/${sessionId}/skip`, data)
+  ),
+  createSkippedWorkoutSession: (data) => apiRequest(
+    api.post('/fitness/workouts/sessions/skipped', data)
+  ),
+  deleteWorkoutSession: (sessionId) => apiRequest(
+    api.delete(`/fitness/workouts/sessions/${sessionId}`)
+  ),
   deleteProgress: () => apiRequest(api.delete('/fitness/progress')),
   getSkippedWorkoutDays: (config = {}) => apiRequest(api.get('/fitness/workouts/skipped-days', config)),
   skipWorkoutDay: (data) => apiRequest(api.post('/fitness/workouts/skip', data)),
   skipWorkoutExercise: (data) => apiRequest(api.post('/fitness/workouts/skip-exercise', data)),
   recordBodyMetric: (data) => apiRequest(api.post('/fitness/metrics', data)),
   getBodyMetrics: (days = 90, config = {}) => apiRequest(api.get('/fitness/metrics', { ...config, params: { days } })),
+  uploadBodyMetricPhoto: (metricId, file) => {
+    const formData = new FormData();
+    formData.append('photo', file);
+    return apiRequest(api.post(
+      `/fitness/metrics/${metricId}/photo`,
+      formData,
+      { headers: { 'Content-Type': 'multipart/form-data' } }
+    ));
+  },
+  getBodyMetricPhotos: (config = {}) => apiRequest(api.get('/fitness/metrics/photos', config)),
+  getBodyMetricPhotoBlob: (metricId, config = {}) => api.get(
+    `/fitness/metrics/${metricId}/photo`,
+    {
+      ...config,
+      responseType: 'blob',
+      headers: { ...config.headers, 'Cache-Control': 'no-store' },
+    }
+  ).then((response) => response.data),
+  removeBodyMetricPhoto: (metricId) => apiRequest(
+    api.delete(`/fitness/metrics/${metricId}/photo`)
+  ),
+  deleteBodyMetric: (metricId) => apiRequest(api.delete(`/fitness/metrics/${metricId}`)),
 };
 
 // ==================== JOURNAL ====================

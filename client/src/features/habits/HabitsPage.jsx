@@ -1,174 +1,341 @@
-import React, { useState } from 'react';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { motion, useReducedMotion } from 'framer-motion';
 import { habitsApi } from '../../api';
 import { getApiErrorMessage } from '../../api/response';
-import { Card } from '../../Components/Card';
 import { Button } from '../../Components/Button';
 import { ConfirmModal } from '../../Components/ConfirmModal';
-import { EmptyState } from '../../Components/EmptyState';
-import { ProgressBar } from '../../Components/ProgressBar';
+import {
+  CountFooter,
+  DetailPanel,
+  InlineAddRow,
+  NotionTable,
+  PropertyList,
+  PropertyRow,
+  RowMenu,
+  SplitNewButton,
+  TableHeader,
+} from '../../Components/Notion';
+import { ProgressButton } from '../../motion/ProgressButton';
+
+const inputClassName = 'w-full rounded-[var(--radius-control)] border border-transparent bg-transparent px-2 py-1.5 text-sm text-[var(--color-text)] outline-none hover:border-[var(--color-line)] focus:border-[var(--color-line)] focus:bg-[var(--color-hover)] focus-visible:ring-2 focus-visible:ring-[var(--color-accent)]';
+
+function todayText(value) {
+  if (!value) return false;
+  return new Date(value).toISOString().slice(0, 10) === new Date().toISOString().slice(0, 10);
+}
+
+function createDraft(habit) {
+  return {
+    name: habit?.name || '',
+    description: habit?.description || '',
+    type: habit?.type || 'build',
+    frequency: habit?.frequency || 'daily',
+    target: habit?.target || 1,
+    reminderEnabled: Boolean(habit?.reminderEnabled),
+    reminderTime: habit?.reminderTime || '',
+  };
+}
 
 export default function HabitsPage() {
   const queryClient = useQueryClient();
-  const [newHabitName, setNewHabitName] = useState('');
+  const reducedMotion = useReducedMotion();
+  const [selectedHabit, setSelectedHabit] = useState(null);
+  const [isCreateOpen, setIsCreateOpen] = useState(false);
+  const [draft, setDraft] = useState(() => createDraft());
+  const [errorMessage, setErrorMessage] = useState('');
   const [habitToDelete, setHabitToDelete] = useState(null);
 
-  const { data: habits = [], isPending, error, refetch } = useQuery({
+  const habitsQuery = useQuery({
     queryKey: ['habits'],
     queryFn: ({ signal }) => habitsApi.getAll({ signal }),
   });
-
-  const {
-    data: todaysCount = { count: 0 },
-    isPending: todaysCountPending,
-    error: todaysCountError,
-    refetch: refetchTodaysCount,
-  } = useQuery({
+  const todayQuery = useQuery({
     queryKey: ['habits', 'today-count'],
     queryFn: ({ signal }) => habitsApi.getTodaysCount({ signal }),
   });
 
+  const invalidate = () => {
+    queryClient.invalidateQueries({ queryKey: ['habits'] });
+    queryClient.invalidateQueries({ queryKey: ['habits', 'today-count'] });
+  };
   const createMutation = useMutation({
-    mutationFn: (name) => habitsApi.create({ name }),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['habits'] });
-      setNewHabitName('');
-    },
+    mutationFn: (data) => habitsApi.create(data),
+    onSuccess: invalidate,
   });
-
+  const updateMutation = useMutation({
+    mutationFn: ({ id, data }) => habitsApi.update(id, data),
+    onSuccess: invalidate,
+  });
   const logMutation = useMutation({
-    mutationFn: (habitId) => habitsApi.log(habitId),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['habits'] });
-      queryClient.invalidateQueries({ queryKey: ['habits', 'today-count'] });
-    },
+    mutationFn: (id) => habitsApi.log(id),
+    onSuccess: invalidate,
   });
-
   const deleteMutation = useMutation({
-    mutationFn: (habitId) => habitsApi.delete(habitId),
+    mutationFn: (id) => habitsApi.delete(id),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['habits'] });
+      invalidate();
       setHabitToDelete(null);
+      setSelectedHabit(null);
     },
   });
 
-  const handleCreate = (e) => {
-    e.preventDefault();
-    if (newHabitName.trim()) createMutation.mutate(newHabitName.trim());
+  const habits = habitsQuery.data || [];
+  const completedToday = todayQuery.data?.count || 0;
+
+  const openCreate = () => {
+    setSelectedHabit(null);
+    setDraft(createDraft());
+    setErrorMessage('');
+    setIsCreateOpen(true);
+  };
+  const openHabit = (habit) => {
+    setSelectedHabit(habit);
+    setDraft(createDraft(habit));
+    setErrorMessage('');
+    setIsCreateOpen(false);
+  };
+  const closePanel = () => {
+    setSelectedHabit(null);
+    setIsCreateOpen(false);
+  };
+  const updateDraft = (field, value) => {
+    setDraft((current) => ({ ...current, [field]: value }));
+    setErrorMessage('');
+  };
+  const saveDetails = async (event) => {
+    event.preventDefault();
+    if (!draft.name.trim()) {
+      setErrorMessage('Habit name is required.');
+      return;
+    }
+    const payload = {
+      name: draft.name.trim(),
+      description: draft.description.trim(),
+      type: draft.type,
+      frequency: draft.frequency,
+      target: Number(draft.target) || 1,
+      reminderEnabled: draft.reminderEnabled,
+      reminderTime: draft.reminderEnabled ? draft.reminderTime : undefined,
+    };
+    try {
+      if (selectedHabit) await updateMutation.mutateAsync({ id: selectedHabit._id, data: payload });
+      else await createMutation.mutateAsync(payload);
+      closePanel();
+    } catch (error) {
+      setErrorMessage(getApiErrorMessage(error, 'Could not save this habit.'));
+    }
   };
 
-  if (isPending) {
+  if (habitsQuery.isPending) {
     return (
-      <div className="min-h-screen flex items-center justify-center">
-        <div className="w-8 h-8 border-2 border-[var(--color-accent)] border-t-transparent rounded-full animate-spin" />
+      <div className="flex min-h-[50vh] items-center justify-center">
+        <div className="h-8 w-8 animate-spin rounded-full border-2 border-[var(--color-accent)] border-t-transparent motion-reduce:animate-none" />
       </div>
     );
   }
 
-  const completedToday = todaysCountPending || todaysCountError ? null : (todaysCount.count || 0);
-
+  const panelOpen = isCreateOpen || Boolean(selectedHabit);
   return (
     <div className="space-y-6">
-      <header>
-        <div className="flex items-center justify-between">
-          <div>
-            <h1 className="text-2xl font-bold font-display text-white">Habits</h1>
-            <p className="text-[var(--color-muted)] text-sm mt-1">Build consistency, one day at a time</p>
-          </div>
-          <div className="text-right">
-            <div className="text-2xl font-bold font-display text-[var(--color-accent)]">{todaysCountPending ? '…' : completedToday ?? '—'}/{habits.length}</div>
-            <div className="text-xs text-[var(--color-muted)]">Completed today</div>
-          </div>
+      <header className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-semibold text-[var(--color-text)]">Habits</h1>
+          <p className="mt-1 text-sm text-[var(--color-muted)]">Build consistency, one day at a time</p>
         </div>
+        <SplitNewButton
+          label="New"
+          onClick={openCreate}
+          options={[{ label: 'New habit with details', onSelect: openCreate }]}
+        />
       </header>
 
-      {(createMutation.error || logMutation.error || deleteMutation.error) && (
-        <p role="alert" className="text-sm text-[var(--color-danger)]">
-          {(createMutation.error || logMutation.error || deleteMutation.error).response?.data?.message || 'Could not update habits'}
-        </p>
-      )}
-      {todaysCountError && (
-        <p role="alert" className="text-sm text-[var(--color-danger)]">
-          {getApiErrorMessage(todaysCountError, "Could not load today's habit count.")} <button className="underline" onClick={() => refetchTodaysCount()}>Retry</button>
-        </p>
-      )}
-
-      {/* Progress bar */}
-      {habits.length > 0 && (
-        <Card className="p-4">
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-sm text-[var(--color-muted)]">Daily Progress</span>
-            <span className="font-medium text-white">{completedToday}/{habits.length}</span>
-          </div>
-          <ProgressBar value={completedToday} max={habits.length} color="var(--color-accent)" height="h-3" />
-        </Card>
-      )}
-
-      {/* Add habit form */}
-      <Card className="p-4">
-        <form onSubmit={handleCreate} className="flex gap-2">
-          <input
-            type="text"
-            placeholder="New habit..."
-            value={newHabitName}
-            onChange={(e) => setNewHabitName(e.target.value)}
-            className="flex-1 bg-[var(--color-surface-2)] border border-[var(--color-line)] rounded-lg px-3 py-2 text-sm text-white placeholder-[var(--color-faint)] focus:outline-none focus:border-white"
+      <div className="flex items-center gap-3 rounded-[var(--radius-control)] border border-[var(--color-line)] px-3 py-2.5">
+        <span className="text-sm text-[var(--color-muted)]">Daily progress</span>
+        <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-[var(--color-surface-2)]">
+          <div
+            className="h-full rounded-full bg-[var(--color-accent)] transition-[width] motion-reduce:transition-none"
+            style={{ width: `${habits.length ? Math.min(100, (completedToday / habits.length) * 100) : 0}%` }}
           />
-          <Button type="submit" disabled={!newHabitName.trim() || createMutation.isPending} variant="primary">
-            {createMutation.isPending ? 'Adding...' : 'Add Habit'}
-          </Button>
-        </form>
-      </Card>
+        </div>
+        <span className="text-sm font-medium text-[var(--color-text)]">{todayQuery.isPending ? '…' : completedToday}/{habits.length}</span>
+      </div>
 
-      {/* Habits list */}
-      {error ? (
-        <div className="text-center py-8 text-[var(--color-danger)]">
-          <p>{getApiErrorMessage(error, 'Could not load habits.')}</p>
-          <Button variant="secondary" className="mt-2" onClick={() => refetch()}>Retry</Button>
-        </div>
-      ) : habits.length === 0 ? (
-        <EmptyState
-          icon="🎯"
-          title="No habits yet"
-          description="Add your first habit to start building streaks"
-        />
-      ) : (
-        <div className="space-y-3">
-          {habits.map((habit) => {
-            const alreadyLogged = habit.lastCompletedDate
-              && new Date(habit.lastCompletedDate).toISOString().slice(0, 10) === new Date().toISOString().slice(0, 10);
-            return (
-              <Card key={habit._id} className="flex items-center justify-between p-4">
-                <div className="flex-1">
-                  <h3 className="font-medium text-white">{habit.name}</h3>
-                  <div className="flex items-center gap-4 mt-2 text-xs text-[var(--color-muted)]">
-                    <span>🔥 Streak: {habit.streak || 0}</span>
-                    <span>❄️ Freeze: {habit.streakFreezeRemaining || 0}</span>
-                  </div>
-                </div>
-                <div className="flex items-center gap-2">
-                  <Button
-                    onClick={() => logMutation.mutate(habit._id)}
-                    disabled={alreadyLogged || logMutation.isPending}
-                    variant="accent"
-                    size="sm"
-                  >
-                    {alreadyLogged ? '✓ Logged' : 'Log'}
-                  </Button>
-                  <button
-                    onClick={() => setHabitToDelete(habit)}
-                    disabled={deleteMutation.isPending}
-                    className="p-2 rounded-lg hover:bg-[var(--color-danger)]/20 text-[var(--color-danger)] disabled:opacity-50"
-                    aria-label="Delete habit"
-                  >
-                    🗑️
-                  </button>
-                </div>
-              </Card>
-            );
-          })}
-        </div>
+      {todayQuery.error && (
+        <p role="alert" className="text-sm text-[var(--color-danger)]">
+          {getApiErrorMessage(todayQuery.error, "Could not load today's habit count.")}{' '}
+          <button type="button" className="underline" onClick={() => todayQuery.refetch()}>Retry</button>
+        </p>
       )}
+      {habitsQuery.error && (
+        <p role="alert" className="text-sm text-[var(--color-danger)]">{getApiErrorMessage(habitsQuery.error, 'Could not load habits.')}</p>
+      )}
+
+      {habits.length === 0 ? (
+        <div className="rounded-[var(--radius-control)] border border-dashed border-[var(--color-line)] px-4 py-10 text-center text-sm text-[var(--color-muted)]">
+          No habits yet
+        </div>
+      ) : (
+        <>
+          <p className="text-xs text-[var(--color-faint)] sm:hidden">{habits.length} habits</p>
+          <div className="space-y-2 sm:hidden">
+            {habits.map((habit) => (
+              <article
+                key={habit._id}
+                className="flex min-w-0 flex-col gap-2 rounded-[var(--radius-card)] border border-[var(--color-line)] bg-[var(--color-surface)] p-3"
+              >
+                <div className="flex min-w-0 items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => openHabit(habit)}
+                    className="min-h-11 min-w-0 flex-1 break-words text-left font-medium text-[var(--color-text)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--color-accent)]"
+                  >
+                    {habit.name}
+                  </button>
+                  <RowMenu
+                    label={`Actions for ${habit.name}`}
+                    items={[
+                      { label: 'Open details', onSelect: () => openHabit(habit) },
+                      { label: 'Delete habit', danger: true, onSelect: () => setHabitToDelete(habit) },
+                    ]}
+                  />
+                </div>
+                <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--color-muted)]">
+                  <span className="rounded-full bg-[var(--color-surface-2)] px-2.5 py-1">
+                    {habit.type === 'quit' ? 'Quit' : 'Build'}
+                  </span>
+                  <span>{habit.streak || 0} day streak</span>
+                  <span>{habit.streakFreezeRemaining || 0} freezes left</span>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant={todayText(habit.lastCompletedDate) ? 'secondary' : 'accent'}
+                    disabled={todayText(habit.lastCompletedDate) || logMutation.isPending}
+                    onClick={() => logMutation.mutate(habit._id)}
+                    className="ml-auto"
+                  >
+                    {todayText(habit.lastCompletedDate) ? 'Logged' : 'Log'}
+                  </Button>
+                </div>
+              </article>
+            ))}
+          </div>
+        <NotionTable className="hidden sm:block" tableClassName="min-w-[680px]">
+          <TableHeader columns={[
+            { id: 'name', label: 'Habit', className: 'min-w-[220px]' },
+            { id: 'type', label: 'Type' },
+            { id: 'streak', label: 'Streak' },
+            { id: 'freeze', label: 'Freeze' },
+            { id: 'today', label: 'Today' },
+            { id: 'actions', label: '', className: 'w-10' },
+          ]} />
+          <tbody>
+            {habits.map((habit) => (
+              <motion.tr
+                key={habit._id}
+                initial={{ opacity: 0, y: reducedMotion ? 0 : 4 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: reducedMotion ? 0 : 0.16 }}
+                className="group h-[46px] border-b border-[var(--color-line)] transition-colors hover:bg-[var(--color-hover)]"
+              >
+                <td className="px-3 py-1.5">
+                  <button type="button" onClick={() => openHabit(habit)} className="max-w-full truncate font-medium text-[var(--color-text)] hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--color-accent)]">
+                    {habit.name}
+                  </button>
+                </td>
+                <td className="whitespace-nowrap px-3 py-1.5 text-[var(--color-muted)]">{habit.type === 'quit' ? 'Quit' : 'Build'}</td>
+                <td className="whitespace-nowrap px-3 py-1.5 text-[var(--color-text)]">{habit.streak || 0} days</td>
+                <td className="whitespace-nowrap px-3 py-1.5 text-[var(--color-muted)]">{habit.streakFreezeRemaining || 0}</td>
+                <td className="px-3 py-1.5">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant={todayText(habit.lastCompletedDate) ? 'secondary' : 'accent'}
+                    disabled={todayText(habit.lastCompletedDate) || logMutation.isPending}
+                    onClick={() => logMutation.mutate(habit._id)}
+                  >
+                    {todayText(habit.lastCompletedDate) ? 'Logged' : 'Log'}
+                  </Button>
+                </td>
+                <td className="px-2 py-1.5 text-right">
+                  <RowMenu
+                    label={`Actions for ${habit.name}`}
+                    items={[
+                      { label: 'Open details', onSelect: () => openHabit(habit) },
+                      { label: 'Delete habit', danger: true, onSelect: () => setHabitToDelete(habit) },
+                    ]}
+                  />
+                </td>
+              </motion.tr>
+            ))}
+          </tbody>
+          <CountFooter count={habits.length} columnCount={6} />
+        </NotionTable>
+        </>
+      )}
+
+      {habits.length > 0 && (
+        <InlineAddRow
+          noun="habit"
+          placeholder="Habit name"
+          onSubmit={(name) => createMutation.mutateAsync({ name, type: 'build', frequency: 'daily', target: 1 })}
+          formatErrorMessage={(error) => getApiErrorMessage(error, 'Could not add habit.')}
+        />
+      )}
+
+      <DetailPanel
+        open={panelOpen}
+        title={selectedHabit ? 'Habit details' : 'New habit'}
+        onClose={closePanel}
+        footer={(
+          <>
+            <Button type="button" variant="secondary" onClick={closePanel}>Cancel</Button>
+            <ProgressButton type="submit" form="habit-detail-form" pending={createMutation.isPending || updateMutation.isPending}>
+              {selectedHabit ? 'Save changes' : 'Create habit'}
+            </ProgressButton>
+          </>
+        )}
+      >
+        <form id="habit-detail-form" onSubmit={saveDetails} className="space-y-6">
+          <input
+            autoFocus
+            aria-label="Habit name"
+            value={draft.name}
+            onChange={(event) => updateDraft('name', event.target.value)}
+            placeholder="Untitled"
+            className="w-full border-0 border-b border-transparent bg-transparent px-0 py-2 text-2xl font-semibold text-[var(--color-text)] outline-none placeholder:text-[var(--color-faint)] hover:border-[var(--color-line)] focus:border-[var(--color-line)]"
+          />
+          <PropertyList>
+            <PropertyRow label="Description">
+              <textarea value={draft.description} onChange={(event) => updateDraft('description', event.target.value)} rows={3} placeholder="Add context" className={`${inputClassName} resize-none`} />
+            </PropertyRow>
+            <PropertyRow label="Type">
+              <select value={draft.type} onChange={(event) => updateDraft('type', event.target.value)} className={inputClassName}>
+                <option value="build">Build</option>
+                <option value="quit">Quit</option>
+              </select>
+            </PropertyRow>
+            <PropertyRow label="Frequency">
+              <select value={draft.frequency} onChange={(event) => updateDraft('frequency', event.target.value)} className={inputClassName}>
+                <option value="daily">Daily</option>
+                <option value="x_times_week">X times per week</option>
+                <option value="specific_days">Specific days</option>
+              </select>
+            </PropertyRow>
+            <PropertyRow label="Target">
+              <input type="number" min="1" value={draft.target} onChange={(event) => updateDraft('target', event.target.value)} className={inputClassName} />
+            </PropertyRow>
+            <PropertyRow label="Reminder">
+              <div className="flex items-center gap-2">
+                <input type="checkbox" checked={draft.reminderEnabled} onChange={(event) => updateDraft('reminderEnabled', event.target.checked)} className="accent-[var(--color-accent)]" />
+                <input type="time" value={draft.reminderTime} disabled={!draft.reminderEnabled} onChange={(event) => updateDraft('reminderTime', event.target.value)} className={inputClassName} />
+              </div>
+            </PropertyRow>
+          </PropertyList>
+          {errorMessage && <p role="alert" className="text-sm text-[var(--color-danger)]">{errorMessage}</p>}
+        </form>
+      </DetailPanel>
+
       <ConfirmModal
         isOpen={Boolean(habitToDelete)}
         title="Delete habit?"

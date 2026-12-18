@@ -4,6 +4,7 @@ import { dateInputSchema, objectIdSchema } from '../../../utils/requestSchemas.j
 export const customExerciseSchema = z.object({
   name: z.string().trim().min(1).max(120),
   muscleGroup: z.string().trim().min(1).max(80),
+  trackingType: z.enum(['reps', 'duration', 'distance']).optional().default('reps'),
   notes: z.string().trim().optional(),
 });
 
@@ -15,10 +16,6 @@ const timeZoneSchema = z.string().trim().min(1).max(100).refine((value) => {
     return false;
   }
 }, 'Enter a valid time zone');
-
-export const activateWorkoutSplitSchema = z.object({
-  timeZone: timeZoneSchema,
-});
 
 export const workoutLogSchema = z.object({
   sessionId: z.string().uuid().optional(),
@@ -116,4 +113,97 @@ export const workoutSplitSchema = z.object({
 }, {
   message: 'Each weekday must be included exactly once',
   path: ['days'],
+});
+
+const optionalSessionNumber = (schema) => z.preprocess(
+  (value) => value === '' || value === null ? undefined : value,
+  schema.optional()
+);
+
+const workoutSessionSetSchema = z.object({
+  completed: z.boolean().optional().default(false),
+  reps: optionalSessionNumber(z.coerce.number().int().min(1).max(1000)),
+  weightKg: optionalSessionNumber(z.coerce.number().min(0).max(1000)),
+  durationSeconds: optionalSessionNumber(z.coerce.number().int().min(1).max(86400)),
+  distanceMeters: optionalSessionNumber(z.coerce.number().min(1).max(1000000)),
+  targetMinReps: optionalSessionNumber(z.coerce.number().int().min(1).max(100)),
+  targetMaxReps: optionalSessionNumber(z.coerce.number().int().min(1).max(100)),
+  notes: z.string().trim().max(500).optional(),
+}).strict().refine((set) => (
+  (set.targetMinReps === undefined) === (set.targetMaxReps === undefined)
+  && (set.targetMinReps === undefined || set.targetMinReps <= set.targetMaxReps)
+), {
+  message: 'Enter a valid target rep range',
+  path: ['targetMaxReps'],
+});
+
+const workoutSessionExerciseSchema = z.object({
+  exerciseId: objectIdSchema.optional(),
+  customExerciseId: objectIdSchema.optional(),
+  planExerciseIndex: z.coerce.number().int().min(0).max(99).optional(),
+  sets: z.array(workoutSessionSetSchema).max(100).default([]),
+  notes: z.string().trim().max(500).optional(),
+}).strict().refine((exercise) => (
+  !(exercise.exerciseId && exercise.customExerciseId)
+  && (
+    exercise.planExerciseIndex !== undefined
+    || Boolean(exercise.exerciseId || exercise.customExerciseId)
+  )
+), {
+  message: 'Choose an exercise from the library or active plan',
+  path: ['exerciseId'],
+});
+
+export const startWorkoutSessionSchema = z.object({
+  sessionId: z.string().uuid(),
+  mode: z.enum(['empty', 'plan', 'repeat_last']),
+  sourceSessionId: z.string().uuid().optional(),
+  splitId: objectIdSchema.optional(),
+  timeZone: timeZoneSchema.optional(),
+  weightUnit: z.enum(['kg', 'lbs']).optional().default('kg'),
+}).refine((session) => (
+  session.mode === 'plan'
+    ? Boolean(session.splitId && session.timeZone)
+    : !session.splitId
+), {
+  message: 'Only a plan workout can include a split',
+  path: ['splitId'],
+}).refine((session) => (
+  session.sourceSessionId === undefined || session.mode === 'repeat_last'
+), {
+  message: 'Only a repeated workout can include a source session',
+  path: ['sourceSessionId'],
+});
+
+export const updateWorkoutSessionSchema = z.object({
+  revision: z.coerce.number().int().min(0),
+  exercises: z.array(workoutSessionExerciseSchema).max(100),
+  notes: z.string().trim().max(5000).optional(),
+}).refine((session) => (
+  session.exercises.reduce((total, exercise) => total + exercise.sets.length, 0) <= 500
+), {
+  message: 'A workout can contain no more than 500 sets',
+  path: ['exercises'],
+});
+
+export const finishWorkoutSessionSchema = z.object({
+  incompleteAction: z.enum(['mark_done', 'remove']),
+});
+
+export const workoutSessionIdSchema = z.string().uuid();
+
+export const skipWorkoutSessionSchema = z.object({
+  skipReason: z.enum(['rest_day', 'sick', 'busy', 'injury', 'other']).optional(),
+});
+
+export const createSkippedWorkoutSessionSchema = z.object({
+  sessionId: z.string().uuid(),
+  skipReason: z.enum(['rest_day', 'sick', 'busy', 'injury', 'other']).optional(),
+  splitId: objectIdSchema.optional(),
+  timeZone: timeZoneSchema.optional(),
+}).refine((session) => (
+  session.splitId === undefined || session.timeZone !== undefined
+), {
+  message: 'A planned skip requires a time zone',
+  path: ['splitId'],
 });

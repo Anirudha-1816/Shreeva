@@ -1,288 +1,215 @@
-import React, { useState } from 'react';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { foodApi } from '../../api';
 import { getApiErrorMessage } from '../../api/response';
-import { Card } from '../../Components/Card';
 import { Button } from '../../Components/Button';
-import { Input } from '../../Components/Input';
-import { EmptyState } from '../../Components/EmptyState';
-import { ProgressBar } from '../../Components/ProgressBar';
+import { DetailPanel } from '../../Components/Notion';
+import { ProgressButton } from '../../motion/ProgressButton';
+
+const mealTypes = ['breakfast', 'lunch', 'dinner', 'snack'];
+const emptyMeal = { name: '', mealType: 'breakfast', calories: '', protein: '', carbs: '', fat: '', isJunkFood: false };
 
 export default function FoodPage() {
   const queryClient = useQueryClient();
   const [activeDate, setActiveDate] = useState(new Date().toISOString().split('T')[0]);
   const [showMealForm, setShowMealForm] = useState(false);
-  const [newMeal, setNewMeal] = useState({
-    name: '',
-    mealType: 'breakfast',
-    calories: '',
-    protein: '',
-    carbs: '',
-    fat: '',
-    isJunkFood: false,
-  });
+  const [newMeal, setNewMeal] = useState(emptyMeal);
 
-  const { data: meals = [], isPending: mealsPending, error: mealsError, refetch: refetchMeals } = useQuery({
+  const mealsQuery = useQuery({
     queryKey: ['food', 'meals', activeDate],
     queryFn: ({ signal }) => foodApi.getMealsByDay(activeDate, { signal }),
   });
-
-  const { data: waterSummary, isPending: waterPending, error: waterError, refetch: refetchWater } = useQuery({
+  const waterQuery = useQuery({
     queryKey: ['food', 'water'],
     queryFn: ({ signal }) => foodApi.getWaterSummary({ signal }),
   });
-
   const logMealMutation = useMutation({
     mutationFn: foodApi.logMeal,
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['food', 'meals'] });
       setShowMealForm(false);
-      setNewMeal({ name: '', mealType: 'breakfast', calories: '', protein: '', carbs: '', fat: '', isJunkFood: false });
+      setNewMeal(emptyMeal);
     },
   });
-
   const logWaterMutation = useMutation({
     mutationFn: (amount) => foodApi.logWater(amount),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['food', 'water'] }),
   });
-
   const toggleFavoriteMutation = useMutation({
     mutationFn: (id) => foodApi.toggleFavorite(id),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['food', 'meals'] });
-    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['food', 'meals'] }),
   });
 
-  const totalCalories = meals.reduce((sum, m) => sum + (m.calories || 0), 0);
-  const totalProtein = meals.reduce((sum, m) => sum + (m.protein || 0), 0);
-  const totalCarbs = meals.reduce((sum, m) => sum + (m.carbs || 0), 0);
-  const totalFat = meals.reduce((sum, m) => sum + (m.fat || 0), 0);
-  const totalWater = waterSummary?.totalWater || 0;
-  const waterGoal = 2000; // ml
+  const meals = mealsQuery.data || [];
+  const totalCalories = meals.reduce((sum, meal) => sum + (meal.calories || 0), 0);
+  const totalProtein = meals.reduce((sum, meal) => sum + (meal.protein || 0), 0);
+  const totalCarbs = meals.reduce((sum, meal) => sum + (meal.carbs || 0), 0);
+  const totalFat = meals.reduce((sum, meal) => sum + (meal.fat || 0), 0);
+  const totalWater = waterQuery.data?.totalWater || 0;
+  const waterGoal = 2000;
+  const mutationError = logMealMutation.error || logWaterMutation.error || toggleFavoriteMutation.error;
 
-  const mealTypeIcons = {
-    breakfast: '🍳',
-    lunch: '🥗',
-    dinner: '🍲',
-    snack: '🥪',
+  const submitMeal = (event) => {
+    event.preventDefault();
+    if (!newMeal.name.trim()) return;
+    logMealMutation.mutate(newMeal);
   };
 
   return (
     <div className="space-y-6">
-      <header className="flex items-center justify-between">
+      <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold font-display text-white">Nutrition</h1>
-          <p className="text-[var(--color-muted)] text-sm mt-1">Track meals, macros & hydration</p>
+          <h1 className="text-2xl font-semibold text-[var(--color-text)]">Nutrition</h1>
+          <p className="mt-1 text-sm text-[var(--color-muted)]">Track meals, macros and hydration</p>
         </div>
-        <div className="flex gap-2">
-          <Button onClick={() => setShowMealForm(true)} variant="primary">Log Meal</Button>
-        </div>
+        <Button type="button" onClick={() => setShowMealForm(true)}>Log meal</Button>
       </header>
 
-      {(mealsError || waterError) && (
+      {(mealsQuery.error || waterQuery.error || mutationError) && (
         <p role="alert" className="text-sm text-[var(--color-danger)]">
-          {mealsError && <span>{getApiErrorMessage(mealsError, 'Meals could not be loaded.')}</span>}
-          {waterError && <span className="ml-2">{getApiErrorMessage(waterError, 'Water summary could not be loaded.')}</span>}
-          {mealsError && <button className="ml-2 underline" onClick={() => refetchMeals()}>Retry meals</button>}
-          {waterError && <button className="ml-2 underline" onClick={() => refetchWater()}>Retry water</button>}
-        </p>
-      )}
-      {(logMealMutation.error || logWaterMutation.error || toggleFavoriteMutation.error) && (
-        <p role="alert" className="text-sm text-[var(--color-danger)]">
-          {(logMealMutation.error || logWaterMutation.error || toggleFavoriteMutation.error).response?.data?.message || 'Could not update nutrition data'}
+          {mutationError
+            ? getApiErrorMessage(mutationError, 'Could not update nutrition data.')
+            : getApiErrorMessage(mealsQuery.error || waterQuery.error, 'Nutrition data could not be loaded.')}
         </p>
       )}
 
-      {/* Date selector */}
-      <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-center gap-3">
         <input
           type="date"
           value={activeDate}
-          onChange={(e) => setActiveDate(e.target.value)}
-          className="bg-[var(--color-surface-2)] border border-[var(--color-line)] rounded-lg px-3 py-1.5 text-sm text-white"
+          onChange={(event) => setActiveDate(event.target.value)}
+          className="min-h-11 max-w-full rounded-[var(--radius-control)] border border-[var(--color-line)] bg-transparent px-3 py-2 text-base text-[var(--color-text)] sm:text-sm"
         />
         {activeDate === new Date().toISOString().split('T')[0] && (
-          <span className="text-xs bg-[var(--color-accent)]/10 text-[var(--color-accent)] px-2 py-1 rounded">Today</span>
+          <span className="rounded-full bg-[var(--color-accent)]/15 px-2 py-0.5 text-xs text-[var(--color-accent)]">Today</span>
         )}
       </div>
 
-      {/* Macro summary */}
-      <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
-        <Card className="p-3 text-center">
-          <div className="text-xs text-[var(--color-muted)]">Calories</div>
-          <div className="text-xl font-bold font-display text-white mt-1">{totalCalories}</div>
-          <div className="text-[10px] text-[var(--color-faint)]">kcal</div>
-        </Card>
-        <Card className="p-3 text-center">
-          <div className="text-xs text-[var(--color-muted)]">Protein</div>
-          <div className="text-xl font-bold font-display text-[var(--color-accent)] mt-1">{totalProtein}g</div>
-          <div className="text-[10px] text-[var(--color-faint)]">Target: ~150g</div>
-        </Card>
-        <Card className="p-3 text-center">
-          <div className="text-xs text-[var(--color-muted)]">Carbs</div>
-          <div className="text-xl font-bold font-display text-white mt-1">{totalCarbs}g</div>
-          <div className="text-[10px] text-[var(--color-faint)]">Target: ~200g</div>
-        </Card>
-        <Card className="p-3 text-center">
-          <div className="text-xs text-[var(--color-muted)]">Fat</div>
-          <div className="text-xl font-bold font-display text-white mt-1">{totalFat}g</div>
-          <div className="text-[10px] text-[var(--color-faint)]">Target: ~60g</div>
-        </Card>
-        <Card className="p-3 text-center col-span-2 md:col-span-1">
-          <div className="text-xs text-[var(--color-muted)]">Water</div>
-          <div className="text-xl font-bold font-display text-[var(--color-success)] mt-1">{waterPending ? '…' : `${(totalWater / 1000).toFixed(1)}L`}</div>
-          <div className="text-[10px] text-[var(--color-faint)]">of {(waterGoal / 1000).toFixed(1)}L goal</div>
-        </Card>
-      </div>
+      <section className="grid grid-cols-2 gap-3 md:grid-cols-5">
+        {[
+          ['Calories', `${totalCalories}`, 'kcal'],
+          ['Protein', `${totalProtein}g`, 'Target ~150g'],
+          ['Carbs', `${totalCarbs}g`, 'Target ~200g'],
+          ['Fat', `${totalFat}g`, 'Target ~60g'],
+          ['Water', waterQuery.isPending ? '…' : `${(totalWater / 1000).toFixed(1)}L`, `of ${(waterGoal / 1000).toFixed(1)}L`],
+        ].map(([label, value, detail]) => (
+          <div key={label} className="min-w-0 rounded-[var(--radius-control)] border border-[var(--color-line)] p-3 text-center">
+            <div className="text-xs text-[var(--color-muted)]">{label}</div>
+            <div className="mt-1 text-xl font-semibold text-[var(--color-text)]">{value}</div>
+            <div className="mt-0.5 text-[10px] text-[var(--color-faint)]">{detail}</div>
+          </div>
+        ))}
+      </section>
 
-      {/* Water tracker */}
-      <Card className="p-4">
-        <div className="flex items-center justify-between mb-2">
-          <span className="font-medium text-white flex items-center gap-2">💧 Daily Hydration</span>
-          <span className="text-sm text-[var(--color-muted)]">{totalWater} / {waterGoal} ml</span>
+      <section className="rounded-[var(--radius-popover)] border border-[var(--color-line)] p-4">
+        <div className="flex items-center justify-between gap-3">
+          <span className="text-sm font-medium text-[var(--color-text)]">Daily hydration</span>
+          <span className="text-right text-sm text-[var(--color-muted)]">{totalWater} / {waterGoal} ml</span>
         </div>
-        <ProgressBar value={totalWater} max={waterGoal} color="var(--color-success)" height="h-3" />
-        <div className="flex gap-2 mt-3">
-          {[250, 500, 750].map((amt) => (
+        <div className="mt-3 h-2 overflow-hidden rounded-full bg-[var(--color-surface-2)]">
+          <div className="h-full rounded-full bg-[var(--color-accent)]" style={{ width: `${Math.min(100, (totalWater / waterGoal) * 100)}%` }} />
+        </div>
+        <div className="mt-3 flex flex-wrap gap-2">
+          {[250, 500, 750].map((amount) => (
             <Button
-              key={amt}
-              onClick={() => logWaterMutation.mutate(amt)}
-              disabled={logWaterMutation.isPending}
+              key={amount}
+              type="button"
               variant="secondary"
               size="sm"
+              disabled={logWaterMutation.isPending}
+              onClick={() => logWaterMutation.mutate(amount)}
             >
-              +{amt}ml
+              +{amount} ml
             </Button>
           ))}
         </div>
-      </Card>
+      </section>
 
-      {/* Add meal modal/card */}
-      {showMealForm && (
-        <Card className="p-4">
-          <h3 className="font-medium mb-3">Log Meal</h3>
-          <form onSubmit={(e) => { e.preventDefault(); if (newMeal.name) logMealMutation.mutate(newMeal); }} className="space-y-3">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              <Input
-                label="Meal Name"
-                placeholder="e.g. Chicken breast with rice"
-                value={newMeal.name}
-                onChange={(e) => setNewMeal({ ...newMeal, name: e.target.value })}
-                required
-              />
-              <div>
-                <label className="block text-xs text-[var(--color-muted)] uppercase tracking-wider mb-1">Meal Type</label>
-                <select
-                  value={newMeal.mealType}
-                  onChange={(e) => setNewMeal({ ...newMeal, mealType: e.target.value })}
-                  className="w-full bg-[var(--color-surface-2)] border border-[var(--color-line)] rounded-lg px-3 py-2 text-sm text-white"
-                >
-                  <option value="breakfast">🍳 Breakfast</option>
-                  <option value="lunch">🥗 Lunch</option>
-                  <option value="dinner">🍲 Dinner</option>
-                  <option value="snack">🥪 Snack</option>
-                </select>
-              </div>
+      <section className="overflow-hidden rounded-[var(--radius-popover)] border border-[var(--color-line)]">
+        <div className="border-b border-[var(--color-line)] px-4 py-3">
+          <h2 className="text-sm font-semibold text-[var(--color-text)]">Meals</h2>
+        </div>
+        {mealsQuery.isPending ? (
+          <div className="px-4 py-8 text-center text-sm text-[var(--color-muted)]">Loading meals...</div>
+        ) : meals.length === 0 ? (
+          <div className="px-4 py-8 text-center text-sm text-[var(--color-muted)]">No meals logged for this date</div>
+        ) : (
+          meals.map((meal) => (
+            <div key={meal._id} className="flex min-h-[46px] flex-col items-stretch gap-2 border-b border-[var(--color-line)] px-4 py-3 last:border-b-0 hover:bg-[var(--color-hover)] sm:flex-row sm:items-center sm:justify-between">
+              <button
+                type="button"
+                onClick={() => toggleFavoriteMutation.mutate(meal._id)}
+                aria-label={meal.isFavorite ? `Remove ${meal.name} from favorites` : `Add ${meal.name} to favorites`}
+                className="min-w-0 flex-1 text-left"
+              >
+                <span className="block truncate text-sm font-medium text-[var(--color-text)]">{meal.name}</span>
+                <span className="text-xs capitalize text-[var(--color-muted)]">{meal.mealType} · {meal.calories || 0} kcal</span>
+              </button>
+              <span className="self-end whitespace-nowrap text-xs text-[var(--color-muted)] sm:self-auto">{meal.protein || 0}P / {meal.carbs || 0}C / {meal.fat || 0}F</span>
             </div>
-            <div className="grid grid-cols-4 gap-2">
-              <Input
-                label="Calories"
-                type="number"
-                placeholder="kcal"
-                value={newMeal.calories}
-                onChange={(e) => setNewMeal({ ...newMeal, calories: Number(e.target.value) || '' })}
-              />
-              <Input
-                label="Protein (g)"
-                type="number"
-                placeholder="g"
-                value={newMeal.protein}
-                onChange={(e) => setNewMeal({ ...newMeal, protein: Number(e.target.value) || '' })}
-              />
-              <Input
-                label="Carbs (g)"
-                type="number"
-                placeholder="g"
-                value={newMeal.carbs}
-                onChange={(e) => setNewMeal({ ...newMeal, carbs: Number(e.target.value) || '' })}
-              />
-              <Input
-                label="Fat (g)"
-                type="number"
-                placeholder="g"
-                value={newMeal.fat}
-                onChange={(e) => setNewMeal({ ...newMeal, fat: Number(e.target.value) || '' })}
-              />
-            </div>
-            <label className="flex items-center gap-2 text-xs text-[var(--color-muted)] cursor-pointer">
-              <input
-                type="checkbox"
-                checked={newMeal.isJunkFood}
-                onChange={(e) => setNewMeal({ ...newMeal, isJunkFood: e.target.checked })}
-                className="w-4 h-4 accent-[var(--color-danger)]"
-              />
-              <span>Mark as junk/cheat food</span>
-            </label>
-            <div className="flex gap-2">
-              <Button type="submit" variant="primary" disabled={logMealMutation.isPending || !newMeal.name}>
-                {logMealMutation.isPending ? 'Logging...' : 'Log Meal'}
-              </Button>
-              <Button type="button" variant="secondary" onClick={() => setShowMealForm(false)}>Cancel</Button>
-            </div>
-          </form>
-        </Card>
-      )}
+          ))
+        )}
+      </section>
 
-      {mealsPending ? (
-        <p className="text-center py-8 text-[var(--color-muted)]">Loading meals...</p>
-      ) : mealsError ? null : (
-      <div className="space-y-4">
-        {['breakfast', 'lunch', 'dinner', 'snack'].map((type) => {
-          const typeMeals = meals.filter(m => m.mealType === type);
-          return (
-            <div key={type}>
-              <h3 className="font-medium text-sm text-[var(--color-muted)] uppercase tracking-wider mb-2 flex items-center gap-2">
-                <span>{mealTypeIcons[type]}</span>
-                {type.charAt(0).toUpperCase() + type.slice(1)}
-              </h3>
-              {typeMeals.length === 0 ? (
-                <div className="p-3 rounded-lg border border-[var(--color-line)] bg-[var(--color-surface)] text-xs text-[var(--color-faint)]">
-                  No {type} logged
-                </div>
-              ) : (
-                <div className="space-y-2">
-                  {typeMeals.map((meal) => (
-                    <Card key={meal._id} className="p-3 flex items-center justify-between">
-                      <div className="flex items-center gap-3">
-                        <button
-                          onClick={() => toggleFavoriteMutation.mutate(meal._id)}
-                          className="text-sm hover:scale-110 transition-transform"
-                          title="Toggle favorite"
-                        >
-                          {meal.isFavorite ? '⭐' : '☆'}
-                        </button>
-                        <div>
-                          <p className="font-medium text-sm text-white flex items-center gap-2">
-                            {meal.name}
-                            {meal.isJunkFood && <span className="text-[10px] bg-[var(--color-danger)]/20 text-[var(--color-danger)] px-1.5 py-0.5 rounded">Junk</span>}
-                          </p>
-                          <p className="text-xs text-[var(--color-muted)]">
-                            {meal.calories > 0 && `${meal.calories} kcal`}
-                            {meal.protein > 0 && ` • P: ${meal.protein}g`}
-                            {meal.carbs > 0 && ` • C: ${meal.carbs}g`}
-                            {meal.fat > 0 && ` • F: ${meal.fat}g`}
-                          </p>
-                        </div>
-                      </div>
-                    </Card>
-                  ))}
-                </div>
-              )}
-            </div>
-          );
-        })}
-      </div>
-      )}
+      <DetailPanel
+        open={showMealForm}
+        title="Log meal"
+        onClose={() => setShowMealForm(false)}
+        footer={
+          <>
+            <Button type="button" variant="secondary" onClick={() => setShowMealForm(false)}>Cancel</Button>
+            <ProgressButton type="submit" form="meal-form" pending={logMealMutation.isPending}>Save meal</ProgressButton>
+          </>
+        }
+      >
+        <form id="meal-form" onSubmit={submitMeal} className="space-y-5">
+          <input
+            autoFocus
+            aria-label="Meal name"
+            value={newMeal.name}
+            onChange={(event) => setNewMeal((current) => ({ ...current, name: event.target.value }))}
+            placeholder="Meal name"
+            className="w-full border-0 border-b border-transparent bg-transparent px-0 py-2 text-2xl font-semibold text-[var(--color-text)] outline-none placeholder:text-[var(--color-faint)] focus:border-[var(--color-line)]"
+          />
+          <label className="block text-xs text-[var(--color-muted)]">
+            Meal type
+            <select
+              value={newMeal.mealType}
+              onChange={(event) => setNewMeal((current) => ({ ...current, mealType: event.target.value }))}
+              className="mt-1 w-full rounded-[var(--radius-control)] border border-[var(--color-line)] bg-transparent px-3 py-2 text-sm text-[var(--color-text)]"
+            >
+              {mealTypes.map((type) => <option key={type} value={type}>{type[0].toUpperCase() + type.slice(1)}</option>)}
+            </select>
+          </label>
+          <div className="grid grid-cols-2 gap-3">
+            {[
+              ['calories', 'Calories'],
+              ['protein', 'Protein (g)'],
+              ['carbs', 'Carbs (g)'],
+              ['fat', 'Fat (g)'],
+            ].map(([field, label]) => (
+              <label key={field} className="text-xs text-[var(--color-muted)]">
+                {label}
+                <input
+                  type="number"
+                  value={newMeal[field]}
+                  onChange={(event) => setNewMeal((current) => ({ ...current, [field]: Number(event.target.value) || '' }))}
+                  className="mt-1 w-full rounded-[var(--radius-control)] border border-[var(--color-line)] bg-transparent px-3 py-2 text-sm text-[var(--color-text)]"
+                />
+              </label>
+            ))}
+          </div>
+          <label className="flex items-center gap-2 text-sm text-[var(--color-muted)]">
+            <input
+              type="checkbox"
+              checked={newMeal.isJunkFood}
+              onChange={(event) => setNewMeal((current) => ({ ...current, isJunkFood: event.target.checked }))}
+              className="accent-[var(--color-accent)]"
+            />
+            Junk food
+          </label>
+        </form>
+      </DetailPanel>
     </div>
   );
 }

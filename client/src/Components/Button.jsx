@@ -7,14 +7,14 @@ export function Button({
   disabled = false,
   ...props
 }) {
-  const baseStyles = "inline-flex items-center justify-center font-medium transition-all focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer rounded-lg";
+  const baseStyles = "inline-flex items-center justify-center rounded-[var(--radius-control)] font-medium transition-all motion-reduce:transition-none focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer";
 
   const variants = {
-    primary: "bg-white text-black hover:bg-neutral-200 font-semibold shadow-sm",
-    secondary: "bg-transparent border border-[var(--color-line)] text-white hover:bg-[var(--color-surface-2)]",
-    danger: "bg-[var(--color-danger)] text-black hover:opacity-90 font-semibold",
-    accent: "bg-[var(--color-accent)] text-black hover:opacity-90 font-semibold",
-    ghost: "bg-transparent text-[var(--color-muted)] hover:text-white hover:bg-[var(--color-surface-2)]"
+    primary: "border border-[var(--color-accent)] bg-[var(--color-accent)] text-white hover:opacity-90 font-semibold",
+    secondary: "bg-transparent border border-[var(--color-line)] text-[var(--color-text)] hover:bg-[var(--color-surface-2)]",
+    danger: "bg-[var(--color-danger)] text-white hover:opacity-90 font-semibold",
+    accent: "bg-[var(--color-accent)] text-white hover:opacity-90 font-semibold",
+    ghost: "bg-transparent text-[var(--color-muted)] hover:text-[var(--color-text)] hover:bg-[var(--color-surface-2)]"
   };
 
   const sizes = {

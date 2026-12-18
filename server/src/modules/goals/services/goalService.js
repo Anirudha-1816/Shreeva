@@ -29,7 +29,7 @@ export const updateGoal = async (userId, goalId, data) => {
   const goal = await Goal.findOneAndUpdate(
     { userId, _id: goalId },
     withoutUserId(data),
-    { new: true, runValidators: true }
+    { returnDocument: 'after', runValidators: true }
   );
   if (!goal) throw new ApiError(404, 'Goal not found');
   return goal;

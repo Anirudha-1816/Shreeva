@@ -250,7 +250,7 @@ export const updateProfile = async (userId, data = {}) => {
     { userId },
     { $set: updateData },
     {
-      new: true,
+      returnDocument: 'after',
       runValidators: true,
     }
   );
@@ -276,7 +276,7 @@ export const resetProgress = async (userId) => {
         lastCigaretteAt: null,
       },
     },
-    { new: true }
+    { returnDocument: 'after' }
   );
 
   if (!profile) {

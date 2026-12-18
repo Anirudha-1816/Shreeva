@@ -62,7 +62,7 @@ export const updateEntry = async (userId, entryId, data) => {
   const entry = await JournalEntry.findOneAndUpdate(
     { userId, _id: entryId },
     withoutUserId(data),
-    { new: true, runValidators: true }
+    { returnDocument: 'after', runValidators: true }
   );
   if (!entry) {
     throw new ApiError(404, 'Journal entry not found');

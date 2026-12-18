@@ -67,7 +67,7 @@ export const recordXp = async (userId, action, amount, referenceId) => {
       $inc: { totalXp: amountToAward },
       $set: { lastActiveDate: new Date() },
     },
-    { upsert: true, new: true }
+    { upsert: true, returnDocument: 'after' }
   );
 
   // Calculate new level

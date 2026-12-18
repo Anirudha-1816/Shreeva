@@ -5,13 +5,28 @@ node_modules/
 .env
 .env.*
 !.env.example
+!**/.env.example
 
 # Build files
 dist/
 build/
 
+# Tool and test output
+.vite/
+coverage/
+.nyc_output/
+playwright-report/
+test-results/
+*.tsbuildinfo
+
 # Local archive
 zipProject1.1.zip
+
+# Local-only context and handoff files
+/Pasted text #1
+/AI_CONTEXT.md
+/PROJECT_KNOWLEDGE.md
+/handoff.md
 
 # Logs
 *.log
@@ -22,8 +37,13 @@ pnpm-debug.log*
 # OS files
 .DS_Store
 Thumbs.db
+Desktop.ini
 
 # IDE
 .vscode/
 .idea/
 .vercel
+
+# Editor temporary files
+*.swp
+*.swo

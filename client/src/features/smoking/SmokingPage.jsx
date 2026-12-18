@@ -1,101 +1,88 @@
-import React, { useState } from 'react';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { settingsApi, smokingApi } from '../../api';
 import { getApiErrorMessage } from '../../api/response';
-import { Card } from '../../Components/Card';
 import { Button } from '../../Components/Button';
 import { ConfirmModal } from '../../Components/ConfirmModal';
-import { Input } from '../../Components/Input';
-import { EmptyState } from '../../Components/EmptyState';
-import { ProgressBar } from '../../Components/ProgressBar';
+import { ProgressButton } from '../../motion/ProgressButton';
 import { formatCurrency } from '../../utils/formatCurrency';
 
 export default function SmokingPage() {
   const queryClient = useQueryClient();
-  const [showInit, setShowInit] = useState(false);
   const [initMode, setInitMode] = useState('reduce');
   const [baseline, setBaseline] = useState(10);
   const [dailyTarget, setDailyTarget] = useState(5);
   const [packPrice, setPackPrice] = useState(200);
   const [cigsPerPack, setCigsPerPack] = useState(20);
+  const [cravingNotes, setCravingNotes] = useState('');
   const [confirmReset, setConfirmReset] = useState(false);
 
-  const [cravingNotes, setCravingNotes] = useState('');
-
-  const { data: profile, isLoading: profileLoading, error: profileError, refetch: refetchProfile } = useQuery({
+  const profileQuery = useQuery({
     queryKey: ['smoking', 'profile'],
     queryFn: ({ signal }) => smokingApi.getProfile({ signal }),
     retry: false,
   });
-
-  const { data: stats, isPending: statsPending, error: statsError, refetch: refetchStats } = useQuery({
+  const statsQuery = useQuery({
     queryKey: ['smoking', 'stats'],
     queryFn: ({ signal }) => smokingApi.getStats({ signal }),
-    enabled: !!profile,
+    enabled: Boolean(profileQuery.data),
   });
-
-  const { data: settings = { currency: 'INR' } } = useQuery({
+  const settingsQuery = useQuery({
     queryKey: ['settings'],
     queryFn: ({ signal }) => settingsApi.getSettings({ signal }),
   });
 
+  const invalidate = () => queryClient.invalidateQueries({ queryKey: ['smoking'] });
   const initMutation = useMutation({
     mutationFn: (data) => smokingApi.initProfile(data.mode, data.options),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['smoking'] });
-      setShowInit(false);
-    },
+    onSuccess: invalidate,
   });
-
   const logCigaretteMutation = useMutation({
     mutationFn: () => smokingApi.logCigarette({ count: 1 }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['smoking'] }),
+    onSuccess: invalidate,
   });
-
   const logCravingMutation = useMutation({
     mutationFn: (resisted) => smokingApi.logCraving({ resisted, notes: cravingNotes }),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['smoking'] });
+      invalidate();
       setCravingNotes('');
     },
   });
-
   const resetMutation = useMutation({
     mutationFn: smokingApi.resetProgress,
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['smoking'] });
+      invalidate();
       setConfirmReset(false);
     },
   });
 
-  if (profileLoading) {
+  if (profileQuery.isLoading) {
+    return <div className="flex min-h-[50vh] items-center justify-center"><div className="h-8 w-8 animate-spin rounded-full border-2 border-[var(--color-accent)] border-t-transparent" /></div>;
+  }
+  if (profileQuery.error && profileQuery.error.response?.status !== 404) {
     return (
-      <div className="min-h-screen flex items-center justify-center">
-        <div className="w-8 h-8 border-2 border-[var(--color-accent)] border-t-transparent rounded-full animate-spin" />
+      <div className="py-8 text-center text-sm text-[var(--color-danger)]">
+        {getApiErrorMessage(profileQuery.error, 'Could not load your smoking profile.')}{' '}
+        <button type="button" className="underline" onClick={() => profileQuery.refetch()}>Retry</button>
       </div>
     );
   }
 
-  if (profileError && profileError.response?.status !== 404) {
-    return <div className="text-center py-8 text-[var(--color-danger)]">{getApiErrorMessage(profileError, 'Could not load your smoking profile.')} <button className="underline" onClick={() => refetchProfile()}>Retry</button></div>;
-  }
-
+  const profile = profileQuery.data;
+  const settings = settingsQuery.data || { currency: 'INR' };
   if (!profile) {
     return (
-      <div className="space-y-6 max-w-lg mx-auto py-12">
-        <header className="text-center">
-          <h1 className="text-2xl font-bold font-display text-white">Smoking Tracking</h1>
-          <p className="text-[var(--color-muted)] text-sm mt-1">Set up your profile to reduce or quit smoking</p>
+      <div className="mx-auto max-w-[800px] space-y-6">
+        <header>
+          <h1 className="text-2xl font-semibold text-[var(--color-text)]">Smoking Tracker</h1>
+          <p className="mt-1 text-sm text-[var(--color-muted)]">Set up a reduce or quit plan</p>
         </header>
-
-        <Card className="p-6">
-          {initMutation.error && (
-            <p role="alert" className="mb-4 text-sm text-[var(--color-danger)]">
-              {initMutation.error.response?.data?.message || 'Could not set up smoking tracking'}
-            </p>
-          )}
-          <form onSubmit={(e) => {
-            e.preventDefault();
+        {initMutation.error && (
+          <p role="alert" className="text-sm text-[var(--color-danger)]">{getApiErrorMessage(initMutation.error, 'Could not set up smoking tracking.')}</p>
+        )}
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
             initMutation.mutate({
               mode: initMode,
               options: {
@@ -105,149 +92,102 @@ export default function SmokingPage() {
                 cigarettesPerPack: Number(cigsPerPack),
               },
             });
-          }} className="space-y-4">
-            <div>
-              <label className="block text-xs text-[var(--color-muted)] uppercase tracking-wider mb-1">Goal Mode</label>
-              <select
-                value={initMode}
-                onChange={(e) => setInitMode(e.target.value)}
-                className="w-full bg-[var(--color-surface-2)] border border-[var(--color-line)] rounded-lg px-3 py-2 text-sm text-white"
-              >
-                <option value="reduce">Reduce Consumption</option>
-                <option value="quit">Quit Smoking</option>
-              </select>
-            </div>
-            <Input
-              label="Baseline Cigarettes Per Day"
-              type="number"
-              value={baseline}
-              onChange={(e) => setBaseline(e.target.value)}
-              required
-            />
-            <Input
-              label="Daily Target Cigarettes"
-              type="number"
-              value={dailyTarget}
-              onChange={(e) => setDailyTarget(e.target.value)}
-              required
-            />
-            <Input
-              label={`Pack Price (${settings.currency})`}
-              type="number"
-              value={packPrice}
-              onChange={(e) => setPackPrice(e.target.value)}
-              required
-            />
-            <Input
-              label="Cigarettes Per Pack"
-              type="number"
-              value={cigsPerPack}
-              onChange={(e) => setCigsPerPack(e.target.value)}
-              required
-            />
-            <Button type="submit" variant="primary" className="w-full" disabled={initMutation.isPending}>
-              {initMutation.isPending ? 'Setting up...' : 'Start Tracking'}
-            </Button>
-          </form>
-        </Card>
+          }}
+          className="grid gap-4 rounded-[var(--radius-popover)] border border-[var(--color-line)] p-4 sm:p-5 md:grid-cols-2"
+        >
+          <label className="text-xs text-[var(--color-muted)] md:col-span-2">
+            Goal mode
+            <select value={initMode} onChange={(event) => setInitMode(event.target.value)} className="mt-1 min-h-11 w-full rounded-[var(--radius-control)] border border-[var(--color-line)] bg-transparent px-3 py-2 text-base text-[var(--color-text)] sm:text-sm">
+              <option value="reduce">Reduce consumption</option>
+              <option value="quit">Quit smoking</option>
+            </select>
+          </label>
+          {[
+            ['Baseline cigarettes per day', baseline, setBaseline],
+            ['Daily target cigarettes', dailyTarget, setDailyTarget],
+            [`Pack price (${settings.currency})`, packPrice, setPackPrice],
+            ['Cigarettes per pack', cigsPerPack, setCigsPerPack],
+          ].map(([label, value, setter]) => (
+            <label key={label} className="text-xs text-[var(--color-muted)]">
+              {label}
+              <input type="number" min="0" value={value} onChange={(event) => setter(event.target.value)} required className="mt-1 min-h-11 w-full rounded-[var(--radius-control)] border border-[var(--color-line)] bg-transparent px-3 py-2 text-base text-[var(--color-text)] sm:text-sm" />
+            </label>
+          ))}
+          <div className="flex justify-end md:col-span-2">
+            <ProgressButton type="submit" pending={initMutation.isPending}>Start tracking</ProgressButton>
+          </div>
+        </form>
       </div>
     );
   }
 
-  if (statsPending) {
+  if (statsQuery.isPending) return <div className="flex justify-center py-20"><div className="h-8 w-8 animate-spin rounded-full border-2 border-[var(--color-accent)] border-t-transparent" /></div>;
+  if (statsQuery.error) {
     return (
-      <div className="flex justify-center py-20">
-        <div className="w-8 h-8 border-2 border-[var(--color-accent)] border-t-transparent rounded-full animate-spin" />
+      <div className="py-8 text-center text-sm text-[var(--color-danger)]">
+        {getApiErrorMessage(statsQuery.error, 'Could not load smoking statistics.')}{' '}
+        <button type="button" className="underline" onClick={() => statsQuery.refetch()}>Retry</button>
       </div>
     );
   }
 
-  if (statsError) {
-    return (
-      <div className="text-center py-8 text-[var(--color-danger)]">
-        <p>{getApiErrorMessage(statsError, 'Could not load smoking statistics.')}</p>
-        <button className="underline" onClick={() => refetchStats()}>Retry</button>
-      </div>
-    );
-  }
-
-  const todayCount = stats?.today?.count || 0;
-  const target = stats?.profile?.dailyTarget || 0;
-  const moneySaved = stats?.moneySaved || 0;
-  const streak = stats?.streak || 0;
+  const stats = statsQuery.data || {};
+  const todayCount = stats.today?.count || 0;
+  const target = stats.profile?.dailyTarget || 0;
+  const moneySaved = stats.moneySaved || 0;
+  const streak = stats.streak || 0;
+  const actionError = logCigaretteMutation.error || logCravingMutation.error || resetMutation.error;
 
   return (
     <div className="space-y-6">
-      <header className="flex items-center justify-between">
+      <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold font-display text-white">Smoking Tracker</h1>
-          <p className="text-[var(--color-muted)] text-sm mt-1">Mode: <span className="text-[var(--color-accent)] uppercase">{profile.mode}</span></p>
+          <h1 className="text-2xl font-semibold text-[var(--color-text)]">Smoking Tracker</h1>
+          <p className="mt-1 text-sm capitalize text-[var(--color-muted)]">Mode: {profile.mode}</p>
         </div>
-        <Button onClick={() => setConfirmReset(true)} variant="secondary" size="sm">Reset Progress</Button>
+        <Button type="button" variant="secondary" size="sm" onClick={() => setConfirmReset(true)}>Reset progress</Button>
       </header>
 
-      {(logCigaretteMutation.error || logCravingMutation.error || resetMutation.error) && (
-        <p role="alert" className="text-sm text-[var(--color-danger)]">
-          {(logCigaretteMutation.error || logCravingMutation.error || resetMutation.error)?.response?.data?.message || 'Could not update smoking data'}
-        </p>
-      )}
+      {actionError && <p role="alert" className="text-sm text-[var(--color-danger)]">{getApiErrorMessage(actionError, 'Could not update smoking data.')}</p>}
 
-      {/* Stats summary */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        <Card className="p-4 text-center">
-          <div className="text-xs text-[var(--color-muted)]">Today's Count</div>
-          <div className={`text-3xl font-bold font-display mt-1 ${todayCount <= target ? 'text-[var(--color-success)]' : 'text-[var(--color-danger)]'}`}>
-            {todayCount} <span className="text-sm font-normal text-[var(--color-muted)]">/ {target}</span>
+      <section className="grid grid-cols-2 gap-3 md:grid-cols-4">
+        {[
+          ['Today', `${todayCount} / ${target}`],
+          ['Smoke-free streak', `${streak} days`],
+          ['Money saved', formatCurrency(moneySaved, settings.currency)],
+          ['Status', todayCount <= target ? 'Within target' : 'Over target'],
+        ].map(([label, value]) => (
+          <div key={label} className="min-w-0 rounded-[var(--radius-control)] border border-[var(--color-line)] p-3 text-center sm:p-4">
+            <div className="text-xs text-[var(--color-muted)]">{label}</div>
+            <div className="mt-2 break-words text-lg font-semibold text-[var(--color-text)] sm:text-xl">{value}</div>
           </div>
-        </Card>
-        <Card className="p-4 text-center">
-          <div className="text-xs text-[var(--color-muted)]">Smoke-Free Streak</div>
-          <div className="text-3xl font-bold font-display text-[var(--color-accent)] mt-1">{streak} days</div>
-        </Card>
-        <Card className="p-4 text-center">
-          <div className="text-xs text-[var(--color-muted)]">Money Saved</div>
-          <div className="text-3xl font-bold font-display text-[var(--color-success)] mt-1">{formatCurrency(moneySaved, settings.currency)}</div>
-        </Card>
-        <Card className="p-4 text-center">
-          <div className="text-xs text-[var(--color-muted)]">Status</div>
-          <div className="text-lg font-bold font-display mt-1 text-white">
-            {todayCount <= target ? '✅ Within Target' : '⚠️ Over Target'}
-          </div>
-        </Card>
-      </div>
+        ))}
+      </section>
 
-      {/* Actions */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <Card className="p-5 flex flex-col items-center text-center">
-          <h3 className="font-medium text-white mb-2">Log Cigarette</h3>
-          <p className="text-xs text-[var(--color-muted)] mb-4">Recorded when you smoke a cigarette</p>
-          <Button onClick={() => logCigaretteMutation.mutate()} disabled={logCigaretteMutation.isPending} variant="danger">
-            🚬 Smoke Cigarette
+      <section className="grid gap-4 md:grid-cols-2">
+        <div className="rounded-[var(--radius-popover)] border border-[var(--color-line)] p-4 sm:p-5">
+          <h2 className="text-sm font-semibold text-[var(--color-text)]">Log cigarette</h2>
+          <p className="mt-1 text-xs text-[var(--color-muted)]">Record one cigarette</p>
+          <Button type="button" variant="danger" className="mt-4 w-full" disabled={logCigaretteMutation.isPending} onClick={() => logCigaretteMutation.mutate()}>
+            Log cigarette
           </Button>
-        </Card>
+        </div>
+        <div className="rounded-[var(--radius-popover)] border border-[var(--color-line)] p-4 sm:p-5">
+          <h2 className="text-sm font-semibold text-[var(--color-text)]">Resist a craving</h2>
+          <input
+            type="text"
+            value={cravingNotes}
+            onChange={(event) => setCravingNotes(event.target.value)}
+            placeholder="Craving note (optional)"
+            className="mt-3 min-h-11 w-full rounded-[var(--radius-control)] border border-[var(--color-line)] bg-transparent px-3 py-2 text-base text-[var(--color-text)] sm:text-sm"
+          />
+          <div className="mt-3 flex gap-2">
+            <Button type="button" className="flex-1" disabled={logCravingMutation.isPending} onClick={() => logCravingMutation.mutate(true)}>Resisted</Button>
+            <Button type="button" variant="secondary" className="flex-1" disabled={logCravingMutation.isPending} onClick={() => logCravingMutation.mutate(false)}>Gave in</Button>
+          </div>
+        </div>
+      </section>
 
-        <Card className="p-5 flex flex-col items-center text-center">
-          <h3 className="font-medium text-white mb-2">Resist Craving</h3>
-          <p className="text-xs text-[var(--color-muted)] mb-4">Earn XP and build discipline by resisting</p>
-          <div className="w-full space-y-2 mb-3">
-            <input
-              type="text"
-              placeholder="Craving note (optional)"
-              value={cravingNotes}
-              onChange={(e) => setCravingNotes(e.target.value)}
-              className="w-full bg-[var(--color-surface-2)] border border-[var(--color-line)] rounded-lg px-3 py-2 text-sm text-white placeholder-[var(--color-faint)]"
-            />
-          </div>
-          <div className="flex gap-2 w-full">
-            <Button onClick={() => logCravingMutation.mutate(true)} disabled={logCravingMutation.isPending} variant="accent" className="flex-1">
-              🛡️ Resisted (+5 XP)
-            </Button>
-            <Button onClick={() => logCravingMutation.mutate(false)} disabled={logCravingMutation.isPending} variant="secondary" className="flex-1">
-              Gave In
-            </Button>
-          </div>
-        </Card>
-      </div>
       <ConfirmModal
         isOpen={confirmReset}
         title="Reset smoking progress?"

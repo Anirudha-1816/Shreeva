@@ -29,6 +29,7 @@ import { RefreshToken } from '../../auth/models/refreshToken.model.js';
 import { XpEvent } from '../../gamification/models/xpEvent.model.js';
 import { UserXp } from '../../gamification/models/userXp.model.js';
 import { UserAchievement } from '../../gamification/models/userAchievement.model.js';
+import { deleteBodyMetricPhotosForUser } from '../../fitness/services/bodyMetricPhotoService.js';
 import { ApiError } from '../../../utils/ApiError.js';
 import { withoutUserId } from '../../../utils/withoutUserId.js';
 
@@ -106,7 +107,7 @@ export const updateSettings = async (userId, data) => {
   const settings = await UserSettings.findOneAndUpdate(
     { userId },
     withoutUserId(data),
-    { new: true, upsert: true, runValidators: true }
+    { returnDocument: 'after', upsert: true, runValidators: true }
   );
   return settings;
 };
@@ -147,6 +148,7 @@ export const exportData = async (userId) => {
 
 // Delete account (remove all user data)
 export const deleteAccount = async (userId) => {
+  await deleteBodyMetricPhotosForUser(userId);
   const session = await mongoose.startSession();
   try {
     await session.withTransaction(async () => {

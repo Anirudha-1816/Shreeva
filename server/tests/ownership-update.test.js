@@ -14,14 +14,16 @@ import {
 import {
   deleteWorkoutProgress,
   getWorkoutHistory,
+  getPredefinedSplits,
   logWorkout,
   skipWorkoutDay,
   skipWorkoutExercise,
   setActiveWorkoutSplit,
+  usePredefinedSplit,
   updateWorkoutSplit,
 } from '../src/modules/fitness/services/fitnessService.js';
 
-test('workout history accepts an all-history query without changing the user scope', async () => {
+test('workout history excludes session parent records without changing the user scope', async () => {
   const originalFind = WorkoutLog.find;
   const userId = new mongoose.Types.ObjectId();
   let filter;
@@ -31,7 +33,7 @@ test('workout history accepts an all-history query without changing the user sco
   };
   try {
     await getWorkoutHistory(userId, 0);
-    assert.deepEqual(filter, { userId });
+    assert.deepEqual(filter, { userId, recordType: { $ne: 'session' } });
   } finally {
     WorkoutLog.find = originalFind;
   }
@@ -42,6 +44,7 @@ test('deleting fitness progress removes workouts, skips, and metrics for only th
   const originalWorkoutDelete = WorkoutLog.deleteMany;
   const originalSkippedDayDelete = WorkoutDayStatus.deleteMany;
   const originalMetricDelete = BodyMetric.deleteMany;
+  const originalMetricFind = BodyMetric.find;
   const userId = new mongoose.Types.ObjectId();
   const databaseSession = {
     withTransaction: async (operation) => operation(),
@@ -61,6 +64,9 @@ test('deleting fitness progress removes workouts, skips, and metrics for only th
     deletions.push({ collection: 'bodyMetrics', filter, options });
     return { deletedCount: 3 };
   };
+  BodyMetric.find = () => ({
+    select: () => ({ select: async () => [] }),
+  });
 
   try {
     const deleted = await deleteWorkoutProgress(userId);
@@ -86,6 +92,7 @@ test('deleting fitness progress removes workouts, skips, and metrics for only th
     WorkoutLog.deleteMany = originalWorkoutDelete;
     WorkoutDayStatus.deleteMany = originalSkippedDayDelete;
     BodyMetric.deleteMany = originalMetricDelete;
+    BodyMetric.find = originalMetricFind;
   }
 });
 
@@ -200,13 +207,12 @@ test('exercise skips only persist exercises from the active split day', async ()
   }
 });
 
-test('active workout plans can only be changed on Monday, Saturday, or Sunday', async () => {
+test('active workout plans can be changed on any weekday', async () => {
   const originalDateTimeFormat = Intl.DateTimeFormat;
   const originalFindOne = WorkoutSplit.findOne;
   const originalUpdateMany = WorkoutSplit.updateMany;
   const userId = new mongoose.Types.ObjectId();
   const splitId = new mongoose.Types.ObjectId();
-  let weekday = 'Wednesday';
   let activePlansCleared = false;
   let splitSaved = false;
   WorkoutSplit.findOne = async () => ({
@@ -217,20 +223,12 @@ test('active workout plans can only be changed on Monday, Saturday, or Sunday', 
   WorkoutSplit.updateMany = async () => { activePlansCleared = true; };
   Intl.DateTimeFormat = class {
     format() {
-      return weekday;
+      return 'Wednesday';
     }
   };
 
   try {
-    await assert.rejects(
-      setActiveWorkoutSplit(userId, splitId, 'UTC'),
-      (error) => error.statusCode === 400
-        && error.message === 'You can change your active training plan on Monday, Saturday, or Sunday.'
-    );
-    assert.equal(activePlansCleared, false);
-
-    weekday = 'Saturday';
-    const split = await setActiveWorkoutSplit(userId, splitId, 'UTC');
+    const split = await setActiveWorkoutSplit(userId, splitId);
     assert.equal(split.isActive, true);
     assert.equal(activePlansCleared, true);
     assert.equal(splitSaved, true);
@@ -238,6 +236,38 @@ test('active workout plans can only be changed on Monday, Saturday, or Sunday', 
     Intl.DateTimeFormat = originalDateTimeFormat;
     WorkoutSplit.findOne = originalFindOne;
     WorkoutSplit.updateMany = originalUpdateMany;
+  }
+});
+
+test('predefined workout plans can be activated on any weekday', async () => {
+  const originalDateTimeFormat = Intl.DateTimeFormat;
+  const originalUpdateMany = WorkoutSplit.updateMany;
+  const originalCreate = WorkoutSplit.create;
+  const userId = new mongoose.Types.ObjectId();
+  let activePlansCleared = false;
+  let createdPlan;
+  WorkoutSplit.updateMany = async () => { activePlansCleared = true; };
+  WorkoutSplit.create = async (data) => {
+    createdPlan = data;
+    return data;
+  };
+  Intl.DateTimeFormat = class {
+    format() {
+      return 'Wednesday';
+    }
+  };
+
+  try {
+    const [predefined] = getPredefinedSplits();
+    const split = await usePredefinedSplit(userId, predefined.id);
+    assert.equal(activePlansCleared, true);
+    assert.equal(split.userId, userId);
+    assert.equal(split.isActive, true);
+    assert.equal(createdPlan.name, predefined.name);
+  } finally {
+    Intl.DateTimeFormat = originalDateTimeFormat;
+    WorkoutSplit.updateMany = originalUpdateMany;
+    WorkoutSplit.create = originalCreate;
   }
 });
 

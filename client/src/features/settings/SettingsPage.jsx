@@ -1,15 +1,15 @@
-import React from 'react';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import React, { useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { settingsApi } from '../../api';
 import { getApiErrorMessage } from '../../api/response';
-import { Card } from '../../Components/Card';
 import { Button } from '../../Components/Button';
 import { ConfirmModal } from '../../Components/ConfirmModal';
+import { InstallMenuItem } from '../../pwa/InstallMenuItem.jsx';
 
 export default function SettingsPage() {
   const queryClient = useQueryClient();
-  const [confirmDelete, setConfirmDelete] = React.useState(false);
-  const { data: settings, isPending, error, refetch } = useQuery({
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const settingsQuery = useQuery({
     queryKey: ['settings'],
     queryFn: ({ signal }) => settingsApi.getSettings({ signal }),
   });
@@ -18,7 +18,6 @@ export default function SettingsPage() {
     mutationFn: ({ module, enabled }) => settingsApi.toggleModule(module, enabled),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['settings'] }),
   });
-
   const updateSettingsMutation = useMutation({
     mutationFn: settingsApi.updateSettings,
     onSuccess: () => {
@@ -26,7 +25,6 @@ export default function SettingsPage() {
       queryClient.invalidateQueries({ queryKey: ['dashboard'] });
     },
   });
-
   const deleteAccountMutation = useMutation({
     mutationFn: settingsApi.deleteAccount,
     onSuccess: () => {
@@ -35,74 +33,118 @@ export default function SettingsPage() {
     },
   });
 
-  if (isPending) return <div className="flex justify-center py-20"><div className="w-8 h-8 border-2 border-[var(--color-accent)] border-t-transparent rounded-full animate-spin" /></div>;
-  if (error || !settings) return <div className="text-center py-8 text-[var(--color-danger)]">{getApiErrorMessage(error, 'Could not load settings.')} <button className="underline" onClick={() => refetch()}>Retry</button></div>;
+  if (settingsQuery.isPending) {
+    return <div className="flex min-h-[50vh] items-center justify-center"><div className="h-8 w-8 animate-spin rounded-full border-2 border-[var(--color-accent)] border-t-transparent" /></div>;
+  }
+  if (settingsQuery.error || !settingsQuery.data) {
+    return (
+      <div className="text-center py-8 text-[var(--color-danger)]">
+        {getApiErrorMessage(settingsQuery.error, 'Could not load settings.')}{' '}
+        <button type="button" className="underline" onClick={() => settingsQuery.refetch()}>Retry</button>
+      </div>
+    );
+  }
 
+  const settings = settingsQuery.data;
+  const mutationError = toggleModuleMutation.error || updateSettingsMutation.error || deleteAccountMutation.error;
   return (
-    <div className="space-y-6 max-w-4xl">
+    <div className="mx-auto max-w-[800px] space-y-6">
       <header>
-        <h1 className="text-2xl font-bold font-display text-white">Settings</h1>
-        <p className="text-[var(--color-muted)] text-sm mt-1">Manage your account and preferences</p>
+        <h1 className="text-2xl font-semibold text-[var(--color-text)]">Settings</h1>
+        <p className="mt-1 text-sm text-[var(--color-muted)]">Manage your account and preferences</p>
       </header>
 
-      {(toggleModuleMutation.error || updateSettingsMutation.error || deleteAccountMutation.error) && (
+      {mutationError && (
         <p role="alert" className="text-sm text-[var(--color-danger)]">
-          {(toggleModuleMutation.error || updateSettingsMutation.error || deleteAccountMutation.error).response?.data?.message || 'Could not save your settings'}
+          {getApiErrorMessage(mutationError, 'Could not save your settings')}
         </p>
       )}
 
-      <Card className="p-6">
-        <h3 className="font-bold text-white mb-4 uppercase tracking-widest text-sm">Enabled Modules</h3>
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-          {settings.enabledModules?.map((m) => (
-            <label key={m.moduleKey} className="flex items-center justify-between p-3 bg-[var(--color-surface-2)] rounded-lg cursor-pointer hover:bg-white/5 transition-colors">
-              <span className="text-sm font-medium text-white capitalize">{m.moduleKey}</span>
+      <section className="overflow-hidden rounded-[var(--radius-popover)] border border-[var(--color-line)]">
+        <div className="border-b border-[var(--color-line)] px-4 py-3">
+          <h2 className="text-sm font-semibold text-[var(--color-text)]">Enabled modules</h2>
+        </div>
+        <div className="divide-y divide-[var(--color-line)]">
+          {settings.enabledModules?.map((module) => (
+            <label key={module.moduleKey} className="flex min-h-[46px] cursor-pointer items-center justify-between gap-4 px-4 py-2 hover:bg-[var(--color-hover)]">
+              <span className="min-w-0 flex-1 break-words text-sm capitalize text-[var(--color-text)]">{module.moduleKey}</span>
               <input
                 type="checkbox"
-                checked={m.enabled}
-                onChange={(e) => toggleModuleMutation.mutate({ module: m.moduleKey, enabled: e.target.checked })}
-                className="w-5 h-5 accent-[var(--color-accent)]"
+                checked={module.enabled}
+                disabled={toggleModuleMutation.isPending}
+                onChange={(event) => toggleModuleMutation.mutate({ module: module.moduleKey, enabled: event.target.checked })}
+                className="h-4 w-4 accent-[var(--color-accent)]"
               />
             </label>
           ))}
         </div>
-      </Card>
+      </section>
 
-      <Card className="p-6">
-        <h3 className="font-bold text-white mb-4 uppercase tracking-widest text-sm">General Preferences</h3>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          <div>
-            <label className="block text-xs text-[var(--color-muted)] uppercase tracking-wider mb-1">Currency</label>
-            <select
-              value={settings.currency}
-              onChange={(e) => updateSettingsMutation.mutate({ currency: e.target.value })}
-              className="w-full bg-[var(--color-surface-2)] border border-[var(--color-line)] rounded-lg px-3 py-2 text-sm text-white"
-            >
-              <option value="INR">INR (₹)</option>
-              <option value="USD">USD ($)</option>
-              <option value="EUR">EUR (€)</option>
-              <option value="GBP">GBP (£)</option>
-            </select>
-          </div>
-          <label className="flex items-center justify-between p-3 bg-[var(--color-surface-2)] rounded-lg cursor-pointer">
-            <span className="text-sm font-medium text-white">Leaderboard Visibility</span>
-            <input
-              type="checkbox"
-              checked={settings.leaderboardVisibility}
-              onChange={(e) => updateSettingsMutation.mutate({ leaderboardVisibility: e.target.checked })}
-              className="w-5 h-5 accent-[var(--color-accent)]"
-            />
-          </label>
+      <section className="overflow-hidden rounded-[var(--radius-popover)] border border-[var(--color-line)]">
+        <div className="border-b border-[var(--color-line)] px-4 py-3">
+          <h2 className="text-sm font-semibold text-[var(--color-text)]">General preferences</h2>
         </div>
-      </Card>
+        <dl className="divide-y divide-[var(--color-line)]">
+          <div className="grid items-center gap-3 px-4 py-3 sm:grid-cols-[180px_1fr]">
+            <dt className="text-sm text-[var(--color-muted)]">Currency</dt>
+            <dd>
+              <select
+                value={settings.currency}
+                onChange={(event) => updateSettingsMutation.mutate({ currency: event.target.value })}
+                className="min-h-11 w-full rounded-[var(--radius-control)] border border-[var(--color-line)] bg-transparent px-3 py-2 text-base text-[var(--color-text)] outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-accent)] sm:text-sm"
+              >
+                <option value="INR">INR (₹)</option>
+                <option value="USD">USD ($)</option>
+                <option value="EUR">EUR (€)</option>
+                <option value="GBP">GBP (£)</option>
+              </select>
+            </dd>
+          </div>
+          <div className="grid items-center gap-3 px-4 py-3 sm:grid-cols-[180px_1fr]">
+            <dt className="text-sm text-[var(--color-muted)]">
+              <label htmlFor="leaderboard-visibility" className="cursor-pointer">Leaderboard visibility</label>
+            </dt>
+            <dd className="flex justify-end">
+              <input
+                id="leaderboard-visibility"
+                type="checkbox"
+                checked={settings.leaderboardVisibility}
+                disabled={updateSettingsMutation.isPending}
+                onChange={(event) => updateSettingsMutation.mutate({ leaderboardVisibility: event.target.checked })}
+                className="h-6 w-6 accent-[var(--color-accent)]"
+              />
+            </dd>
+          </div>
+        </dl>
+      </section>
 
-      <Card className="p-6 border-[var(--color-danger)]/20">
-        <h3 className="font-bold text-[var(--color-danger)] mb-4 uppercase tracking-widest text-sm">Danger Zone</h3>
-        <p className="text-sm text-[var(--color-muted)] mb-4">Deleting your account will permanently remove all your data, progress, and achievements.</p>
-        <Button variant="danger" size="sm" disabled={deleteAccountMutation.isPending} onClick={() => setConfirmDelete(true)}>
-          {deleteAccountMutation.isPending ? 'Deleting...' : 'Delete Account'}
+      <section className="rounded-[var(--radius-popover)] border border-[var(--color-line)] p-4">
+        <h2 className="text-sm font-semibold text-[var(--color-text)]">App installation</h2>
+        <p className="mt-2 text-sm text-[var(--color-muted)]">
+          Install SHEEVA for a cleaner app experience.
+        </p>
+        <InstallMenuItem
+          className="mt-3 min-h-11 rounded-[var(--radius-control)] border border-[var(--color-line)] px-4 text-sm font-semibold text-[var(--color-text)] hover:bg-[var(--color-hover)]"
+        />
+      </section>
+
+      <section className="rounded-[var(--radius-popover)] border border-[var(--color-danger)]/30 p-4">
+        <h2 className="text-sm font-semibold text-[var(--color-danger)]">Danger zone</h2>
+        <p className="mt-2 max-w-xl text-sm text-[var(--color-muted)]">
+          Deleting your account permanently removes all data, progress, and achievements.
+        </p>
+        <Button
+          type="button"
+          variant="danger"
+          size="sm"
+          className="mt-4 w-full sm:w-auto"
+          disabled={deleteAccountMutation.isPending}
+          onClick={() => setConfirmDelete(true)}
+        >
+          Delete account
         </Button>
-      </Card>
+      </section>
+
       <ConfirmModal
         isOpen={confirmDelete}
         title="Delete your account?"

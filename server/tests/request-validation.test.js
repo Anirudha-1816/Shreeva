@@ -4,7 +4,6 @@ import { createNoteSchema } from '../src/modules/notes/validations/note.validato
 import { createTaskSchema, updateTaskSchema } from '../src/modules/tasks/validations/task.validator.js';
 import { createTransactionSchema } from '../src/modules/finance/validations/finance.validator.js';
 import {
-  activateWorkoutSplitSchema,
   skipWorkoutDaySchema,
   skipWorkoutExerciseSchema,
   workoutLogSchema,
@@ -77,12 +76,6 @@ test('workout split log metadata must be paired', () => {
     ...workout,
     sets: [{ reps: 8, plannedMinReps: 12, plannedMaxReps: 8 }],
   }).success, false);
-});
-
-test('activating a workout plan requires a valid timezone', () => {
-  assert.equal(activateWorkoutSplitSchema.safeParse({ timeZone: 'Asia/Kolkata' }).success, true);
-  assert.equal(activateWorkoutSplitSchema.safeParse({ timeZone: 'not/a-timezone' }).success, false);
-  assert.equal(activateWorkoutSplitSchema.safeParse({}).success, false);
 });
 
 test('skipping a workout day requires a real date, valid timezone, and split ID', () => {

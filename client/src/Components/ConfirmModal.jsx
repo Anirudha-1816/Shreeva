@@ -1,5 +1,5 @@
-import React, { useEffect } from 'react';
 import { Button } from './Button';
+import { useDialogFocus } from './useDialogFocus';
 
 export function ConfirmModal({
   isOpen,
@@ -11,32 +11,25 @@ export function ConfirmModal({
   onCancel,
   loading = false,
 }) {
-  useEffect(() => {
-    if (!isOpen) return undefined;
-
-    const handleKeyDown = (event) => {
-      if (event.key === 'Escape') onCancel();
-    };
-
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onCancel]);
+  const dialogRef = useDialogFocus(isOpen, onCancel);
 
   if (!isOpen) return null;
 
   return (
     <div
-      className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 p-4"
+      className="fixed inset-0 z-[100] flex items-end justify-center bg-black/60 pb-[env(safe-area-inset-bottom)] sm:items-center sm:p-4"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onCancel();
       }}
     >
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby="confirm-modal-title"
         aria-describedby="confirm-modal-message"
-        className="w-full max-w-md rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] p-6 shadow-2xl"
+        tabIndex={-1}
+        className="max-h-[calc(100dvh-env(safe-area-inset-top)-env(safe-area-inset-bottom))] w-full max-w-md overflow-y-auto rounded-t-xl border border-[var(--color-line)] bg-[var(--color-surface)] p-5 pb-[max(20px,env(safe-area-inset-bottom))] shadow-2xl sm:rounded-xl sm:p-6"
       >
         <h2 id="confirm-modal-title" className="text-lg font-semibold text-white">{title}</h2>
         <p id="confirm-modal-message" className="mt-2 text-sm text-[var(--color-muted)]">{message}</p>

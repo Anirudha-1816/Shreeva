@@ -50,11 +50,6 @@ export default function WorkoutSplitsView() {
   const [formError, setFormError] = useState('');
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [notice, setNotice] = useState('');
-  const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
-  const weekday = new Intl.DateTimeFormat('en-US', { timeZone, weekday: 'long' })
-    .format(new Date())
-    .toLowerCase();
-  const canChangeActivePlan = ['monday', 'saturday', 'sunday'].includes(weekday);
 
   const {
     data: predefinedSplits = [],
@@ -80,7 +75,7 @@ export default function WorkoutSplitsView() {
   const refreshSplits = () => queryClient.invalidateQueries({ queryKey: ['fitness', 'splits'] });
 
   const usePredefinedMutation = useMutation({
-    mutationFn: (predefinedId) => fitnessApi.usePredefinedSplit(predefinedId, { timeZone }),
+    mutationFn: (predefinedId) => fitnessApi.usePredefinedSplit(predefinedId),
     onSuccess: () => {
       refreshSplits();
       setSelectedPredefinedSplit(null);
@@ -123,7 +118,7 @@ export default function WorkoutSplitsView() {
   });
 
   const setActiveMutation = useMutation({
-    mutationFn: (id) => fitnessApi.setActiveSplit(id, { timeZone }),
+    mutationFn: (id) => fitnessApi.setActiveSplit(id),
     onSuccess: () => {
       refreshSplits();
       setActivationTarget(null);
@@ -242,7 +237,7 @@ export default function WorkoutSplitsView() {
           </div>
           <Button
             variant="primary"
-            disabled={!canChangeActivePlan || usePredefinedMutation.isPending}
+            disabled={usePredefinedMutation.isPending}
             onClick={() => setActivationTarget({
               type: 'predefined',
               id: selectedPredefinedSplit.id,
@@ -252,11 +247,6 @@ export default function WorkoutSplitsView() {
             {usePredefinedMutation.isPending ? 'Setting up your plan...' : 'Use this plan'}
           </Button>
         </div>
-        {!canChangeActivePlan && (
-          <p className="text-sm text-[var(--color-muted)]">
-            You can change your active plan on Monday, Saturday, or Sunday. You can still preview plans today.
-          </p>
-        )}
         {usePredefinedMutation.error && (
           <p role="alert" className="text-sm text-[var(--color-danger)]">
             {getApiErrorMessage(usePredefinedMutation.error, 'Could not set up this training plan. Please try again.')}
@@ -308,11 +298,6 @@ export default function WorkoutSplitsView() {
         </div>
 
         {notice && <p role="status" className="text-sm text-[var(--color-success)]">{notice}</p>}
-        {!canChangeActivePlan && (
-          <p className="rounded-lg border border-[var(--color-line)] p-3 text-sm text-[var(--color-muted)]">
-            Active plans can be changed on Monday, Saturday, or Sunday. You can still create or edit your plans today.
-          </p>
-        )}
         {operationError && (
           <p role="alert" className="text-sm text-[var(--color-danger)]">
             {getApiErrorMessage(operationError, 'Could not update your training plan. Please try again.')}
@@ -515,7 +500,7 @@ export default function WorkoutSplitsView() {
                           <Button
                             size="sm"
                             variant="secondary"
-                            disabled={split.isActive || !canChangeActivePlan || setActiveMutation.isPending}
+                            disabled={split.isActive || setActiveMutation.isPending}
                             onClick={() => setActivationTarget({
                               type: 'saved',
                               id: split._id,
@@ -550,7 +535,7 @@ export default function WorkoutSplitsView() {
         isOpen={Boolean(activationTarget)}
         title="Change your active training plan?"
         message={activationTarget
-          ? `Set “${activationTarget.name}” as your active plan?${activePlan && activationTarget.id !== activePlan._id ? ` This will replace “${activePlan.name}”.` : ''} Active plans can only be changed on Monday, Saturday, or Sunday.`
+          ? `Set “${activationTarget.name}” as your active plan?${activePlan && activationTarget.id !== activePlan._id ? ` This will replace “${activePlan.name}”.` : ''}`
           : ''}
         confirmText="Change plan"
         onConfirm={confirmPlanChange}

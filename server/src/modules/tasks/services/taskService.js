@@ -102,7 +102,7 @@ export const updateTask = async (userId, taskId, data) => {
   const task = await Task.findOneAndUpdate(
     { userId, _id: taskId },
     withoutUserId(data),
-    { new: true, runValidators: true }
+    { returnDocument: 'after', runValidators: true }
   );
   if (!task) {
     throw new ApiError(404, 'Task not found');

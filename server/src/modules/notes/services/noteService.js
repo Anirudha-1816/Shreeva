@@ -39,7 +39,7 @@ export const updateNote = async (userId, noteId, data) => {
   const note = await Note.findOneAndUpdate(
     { userId, _id: noteId },
     withoutUserId(data),
-    { new: true, runValidators: true }
+    { returnDocument: 'after', runValidators: true }
   );
   if (!note) throw new ApiError(404, 'Note not found');
   return note;
@@ -55,7 +55,7 @@ export const archiveNote = async (userId, noteId) => {
   const note = await Note.findOneAndUpdate(
     { userId, _id: noteId },
     { isArchived: true },
-    { new: true }
+    { returnDocument: 'after' }
   );
   if (!note) throw new ApiError(404, 'Note not found');
   return note;
@@ -65,7 +65,7 @@ export const togglePin = async (userId, noteId) => {
   const note = await Note.findOneAndUpdate(
     { userId, _id: noteId },
     { $set: { pinned: { $not: '$pinned' } } },
-    { new: true }
+    { returnDocument: 'after' }
   );
   if (!note) throw new ApiError(404, 'Note not found');
   return note;

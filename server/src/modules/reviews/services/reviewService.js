@@ -9,7 +9,7 @@ export const createDailyReview = async (userId, data) => {
   const review = await DailyReview.findOneAndUpdate(
     { userId, date: today },
     { ...data, userId, date: today },
-    { new: true, upsert: true }
+    { returnDocument: 'after', upsert: true }
   );
 
   // Award XP
@@ -39,7 +39,7 @@ export const createWeeklyReview = async (userId, data) => {
   const review = await WeeklyReview.findOneAndUpdate(
     { userId, weekStart },
     { ...data, userId, weekStart },
-    { new: true, upsert: true }
+    { returnDocument: 'after', upsert: true }
   );
 
   // Award XP
@@ -66,7 +66,7 @@ export const updateDailyReview = async (userId, reviewId, data) => {
   const review = await DailyReview.findOneAndUpdate(
     { userId, _id: reviewId },
     data,
-    { new: true, runValidators: true }
+    { returnDocument: 'after', runValidators: true }
   );
   if (!review) throw new ApiError(404, 'Daily review not found');
   return review;
@@ -76,7 +76,7 @@ export const updateWeeklyReview = async (userId, reviewId, data) => {
   const review = await WeeklyReview.findOneAndUpdate(
     { userId, _id: reviewId },
     data,
-    { new: true, runValidators: true }
+    { returnDocument: 'after', runValidators: true }
   );
   if (!review) throw new ApiError(404, 'Weekly review not found');
   return review;

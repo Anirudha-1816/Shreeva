@@ -10,6 +10,7 @@ import {
 } from '../models/exercise.model.js';
 import { recordXp } from '../../gamification/services/xpService.js';
 import { ApiError } from '../../../utils/ApiError.js';
+import { deleteBodyMetricPhotosForUser } from './bodyMetricPhotoService.js';
 
 const PREDEFINED_WORKOUT_SPLITS = [
   {
@@ -109,10 +110,9 @@ const PREDEFINED_WORKOUT_SPLITS = [
 
 export const getPredefinedSplits = () => PREDEFINED_WORKOUT_SPLITS;
 
-export const usePredefinedSplit = async (userId, predefinedId, timeZone) => {
+export const usePredefinedSplit = async (userId, predefinedId) => {
   const predefinedSplit = PREDEFINED_WORKOUT_SPLITS.find(({ id }) => id === predefinedId);
   if (!predefinedSplit) throw new ApiError(404, 'Predefined workout split not found');
-  assertPlanChangeDay(timeZone);
 
   await WorkoutSplit.updateMany({ userId, isActive: true }, { $set: { isActive: false } });
   return WorkoutSplit.create({
@@ -135,7 +135,7 @@ export const updateWorkoutSplit = async (userId, splitId, data) => {
   const split = await WorkoutSplit.findOneAndUpdate(
     { _id: splitId, userId },
     { $set: data },
-    { new: true, runValidators: true }
+    { returnDocument: 'after', runValidators: true }
   );
   if (!split) throw new ApiError(404, 'Workout split not found');
   return split;
@@ -147,12 +147,11 @@ export const deleteWorkoutSplit = async (userId, splitId) => {
   return split;
 };
 
-export const setActiveWorkoutSplit = async (userId, splitId, timeZone) => {
+export const setActiveWorkoutSplit = async (userId, splitId) => {
   const split = await WorkoutSplit.findOne({ _id: splitId, userId });
   if (!split) throw new ApiError(404, 'Workout split not found');
   if (split.isActive) return split;
 
-  assertPlanChangeDay(timeZone);
   await WorkoutSplit.updateMany({ userId, isActive: true }, { $set: { isActive: false } });
   split.isActive = true;
   await split.save();
@@ -245,18 +244,20 @@ export const logWorkout = async (userId, data) => {
   return workout;
 };
 
-export const checkPersonalRecord = async (userId, currentWorkout) => {
+export const checkPersonalRecord = async (userId, currentWorkout, excludeSessionId) => {
   // Simplified: check if this was the first workout of this exercise
   const existing = await WorkoutLog.findOne({
     userId,
     exerciseId: currentWorkout.exerciseId,
+    recordType: { $ne: 'session' },
+    ...(excludeSessionId ? { sessionId: { $ne: excludeSessionId } } : {}),
   }).sort({ workoutDate: 1 });
 
   return !existing || currentWorkout.sets[0]?.reps > (existing.sets[0]?.reps || 0);
 };
 
 export const getWorkoutHistory = async (userId, days = 30) => {
-  const filter = { userId };
+  const filter = { userId, recordType: { $ne: 'session' } };
   if (days > 0) {
     const startDate = new Date();
     startDate.setUTCDate(startDate.getUTCDate() - days);
@@ -267,6 +268,7 @@ export const getWorkoutHistory = async (userId, days = 30) => {
 };
 
 export const deleteWorkoutProgress = async (userId) => {
+  await deleteBodyMetricPhotosForUser(userId);
   const session = await mongoose.startSession();
   let deletedCounts;
   try {
@@ -286,7 +288,7 @@ export const deleteWorkoutProgress = async (userId) => {
   }
 };
 
-const getDateKeyInTimeZone = (date, timeZone) => {
+export const getDateKeyInTimeZone = (date, timeZone) => {
   const parts = new Intl.DateTimeFormat('en-US', {
     timeZone,
     year: 'numeric',
@@ -297,19 +299,10 @@ const getDateKeyInTimeZone = (date, timeZone) => {
   return `${values.year}-${values.month}-${values.day}`;
 };
 
-const getWeekdayInTimeZone = (date, timeZone) => new Intl.DateTimeFormat('en-US', {
+export const getWeekdayInTimeZone = (date, timeZone) => new Intl.DateTimeFormat('en-US', {
   timeZone,
   weekday: 'long',
 }).format(date).toLowerCase();
-
-const PLAN_CHANGE_WEEKDAYS = new Set(['monday', 'saturday', 'sunday']);
-
-const assertPlanChangeDay = (timeZone) => {
-  const weekday = getWeekdayInTimeZone(new Date(), timeZone);
-  if (!PLAN_CHANGE_WEEKDAYS.has(weekday)) {
-    throw new ApiError(400, 'You can change your active training plan on Monday, Saturday, or Sunday.');
-  }
-};
 
 const getActiveTrainingDay = async (userId, splitId, timeZone) => {
   const split = await WorkoutSplit.findOne({ _id: splitId, userId, isActive: true });
@@ -346,7 +339,7 @@ export const skipWorkoutDay = async (userId, { dateKey, timeZone, splitId }) => 
         status: 'skipped',
       },
     },
-    { new: true, upsert: true, runValidators: true, setDefaultsOnInsert: true }
+    { returnDocument: 'after', upsert: true, runValidators: true, setDefaultsOnInsert: true }
   );
 };
 
@@ -381,7 +374,7 @@ export const skipWorkoutExercise = async (
       },
       $addToSet: { skippedExercises: { exerciseIndex, name: exercise.name } },
     },
-    { new: true, upsert: true, runValidators: true, setDefaultsOnInsert: true }
+    { returnDocument: 'after', upsert: true, runValidators: true, setDefaultsOnInsert: true }
   );
 };
 

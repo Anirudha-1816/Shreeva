@@ -16,7 +16,7 @@ Frontend requests flow from a feature page through `client/src/api/index.js` and
 - XP is server-authoritative and idempotent. `$inc` is for numeric values; dates such as `lastActiveDate` belong in `$set`.
 - Date-only API inputs use UTC calendar-day semantics in the relevant filters. Preserve existing stored-date formats.
 - Workout splits are user-owned with at most one active split per user. Split log references are optional for backward compatibility; validate split ownership and keep new user-owned models in settings export/delete inventories.
-- Active workout plans may be switched only on Monday, Saturday, or Sunday in the request's validated IANA time zone; edits are allowed any day. Preserve server-side enforcement and the client confirmation when changing this rule.
+- Active workout plans can be switched on any day. Keep the client confirmation when replacing an active plan.
 - `DELETE /fitness/progress` intentionally removes only workout logs, skipped workout records, and body metrics in a transaction; it preserves training plans and earned XP.
 - Use explicit React Query query functions and pass their `signal` through API helpers. The shared cache avoids focus refetches, does not automatically retry 4xx/429 errors, and applies a local cooldown from `Retry-After`.
 - The non-auth API IP limiter is 300 requests per 15 minutes; auth endpoints have separate limits. Keep rate limiting enabled and preserve the `Retry-After` response behavior.

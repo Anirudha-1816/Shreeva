@@ -1,0 +1,1898 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { fitnessApi } from '../../api';
+import { getApiErrorMessage } from '../../api/response';
+import { useAuth } from '../auth/AuthContext';
+import { Button } from '../../Components/Button';
+import { Card } from '../../Components/Card';
+import { ConfirmModal } from '../../Components/ConfirmModal';
+import { Input } from '../../Components/Input';
+import { useDialogFocus } from '../../Components/useDialogFocus';
+import { HoldButton } from '../../motion/HoldButton';
+import { ProgressButton } from '../../motion/ProgressButton';
+import {
+  deleteWorkoutSessionDraft,
+  getWorkoutSessionDrafts,
+  saveWorkoutSessionDraft,
+} from './workoutSessionDraftStore';
+
+const LBS_PER_KG = 2.20462;
+
+const createSessionId = () => (
+  globalThis.crypto?.randomUUID?.()
+  || 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (character) => {
+    const random = Math.floor(Math.random() * 16);
+    return (character === 'x' ? random : (random & 0x3) | 0x8).toString(16);
+  })
+);
+
+const resolveTrackingType = (exercise) => (
+  exercise?.trackingType || (exercise?.muscleGroup === 'cardio' ? 'distance' : 'reps')
+);
+
+const createBlankSet = (trackingType, target = {}) => ({
+  completed: false,
+  ...(trackingType === 'reps' && target.minReps !== undefined
+    ? { targetMinReps: target.minReps, targetMaxReps: target.maxReps }
+    : {}),
+});
+
+const buildLocalSession = ({
+  sessionId,
+  mode,
+  activeSplit,
+  activeSplitDay,
+  exercises,
+  weightUnit,
+  timeZone,
+}) => {
+  const startedAt = new Date().toISOString();
+  const sessionExercises = mode === 'plan'
+    ? activeSplitDay.exercises.map((plannedExercise, planExerciseIndex) => {
+      const libraryExercise = exercises.find(
+        (exercise) => exercise.name.toLowerCase() === plannedExercise.name.toLowerCase()
+      );
+      const trackingType = resolveTrackingType(libraryExercise);
+      return {
+        ...(libraryExercise?._id ? { exerciseId: libraryExercise._id } : {}),
+        planExerciseIndex,
+        exerciseName: plannedExercise.name,
+        trackingType,
+        notes: '',
+        sets: Array.from(
+          { length: plannedExercise.sets },
+          () => createBlankSet(trackingType, plannedExercise)
+        ),
+      };
+    })
+    : [];
+  const planSnapshot = mode === 'plan'
+    ? {
+      name: activeSplit.name,
+      day: activeSplitDay.day,
+      dayTitle: activeSplitDay.title || '',
+      exercises: sessionExercises,
+    }
+    : undefined;
+
+  return {
+    recordType: 'session',
+    sessionId,
+    status: 'in_progress',
+    mode,
+    revision: 0,
+    startedAt,
+    timeZone,
+    weightUnit,
+    ...(mode === 'plan'
+      ? {
+        splitId: activeSplit._id,
+        splitDay: activeSplitDay.day,
+        splitDayTitle: activeSplitDay.title,
+        planNameSnapshot: activeSplit.name,
+        planSnapshot,
+      }
+      : {}),
+    sessionExercises,
+    notes: '',
+  };
+};
+
+const makeRepeatDraft = (previousSession, sessionId, weightUnit, timeZone) => {
+  const sessionExercises = (previousSession.sessionExercises || []).map((exercise) => ({
+    ...(exercise.exerciseId ? { exerciseId: exercise.exerciseId } : {}),
+    ...(exercise.customExerciseId ? { customExerciseId: exercise.customExerciseId } : {}),
+    ...(exercise.planExerciseIndex !== undefined
+      ? { planExerciseIndex: exercise.planExerciseIndex }
+      : {}),
+    exerciseName: exercise.exerciseName,
+    trackingType: exercise.trackingType || 'reps',
+    notes: exercise.notes || '',
+    sets: (exercise.sets || []).map((set) => ({ ...set, completed: false })),
+  }));
+  const repeatedExercises = sessionExercises.length
+    ? sessionExercises
+    : (previousSession.legacyWorkouts || []).map((workout, planExerciseIndex) => ({
+      ...(workout.exerciseId ? { exerciseId: workout.exerciseId } : {}),
+      ...(workout.customExerciseId ? { customExerciseId: workout.customExerciseId } : {}),
+      planExerciseIndex,
+      exerciseName: workout.exerciseName,
+      trackingType: workout.trackingType || 'reps',
+      notes: workout.notes || '',
+      sets: (workout.sets || []).map((set) => ({
+        completed: false,
+        ...(set.reps !== undefined ? { reps: set.reps } : {}),
+        ...(set.weight !== undefined
+          ? {
+            weightKg: workout.weightUnit === 'lbs'
+              ? set.weight / LBS_PER_KG
+              : set.weight,
+          }
+          : {}),
+        ...(set.durationSeconds !== undefined
+          ? { durationSeconds: set.durationSeconds }
+          : set.duration !== undefined ? { durationSeconds: Math.round(set.duration * 60) } : {}),
+        ...(set.distanceMeters !== undefined ? { distanceMeters: set.distanceMeters } : {}),
+        ...(set.plannedMinReps !== undefined ? { targetMinReps: set.plannedMinReps } : {}),
+        ...(set.plannedMaxReps !== undefined ? { targetMaxReps: set.plannedMaxReps } : {}),
+        ...(set.notes ? { notes: set.notes } : {}),
+      })),
+    }));
+  return {
+    recordType: 'session',
+    sessionId,
+    status: 'in_progress',
+    mode: 'repeat_last',
+    revision: 0,
+    startedAt: new Date().toISOString(),
+    timeZone,
+    weightUnit,
+    ...(previousSession.splitId ? { splitId: previousSession.splitId } : {}),
+    ...(previousSession.splitDay ? { splitDay: previousSession.splitDay } : {}),
+    ...(previousSession.splitDayTitle ? { splitDayTitle: previousSession.splitDayTitle } : {}),
+    ...(previousSession.planNameSnapshot
+      ? { planNameSnapshot: previousSession.planNameSnapshot }
+      : {}),
+    ...(previousSession.planSnapshot ? { planSnapshot: previousSession.planSnapshot } : {}),
+    sessionExercises: repeatedExercises,
+    notes: '',
+  };
+};
+
+const toUpdateExercise = (exercise) => ({
+  ...(exercise.exerciseId ? { exerciseId: exercise.exerciseId } : {}),
+  ...(exercise.customExerciseId ? { customExerciseId: exercise.customExerciseId } : {}),
+  ...(exercise.planExerciseIndex !== undefined
+    ? { planExerciseIndex: exercise.planExerciseIndex }
+    : {}),
+  sets: (exercise.sets || []).map((set) => ({
+    completed: Boolean(set.completed),
+    ...(set.reps !== undefined ? { reps: Number(set.reps) } : {}),
+    ...(set.weightKg !== undefined ? { weightKg: Number(set.weightKg) } : {}),
+    ...(set.durationSeconds !== undefined ? { durationSeconds: Number(set.durationSeconds) } : {}),
+    ...(set.distanceMeters !== undefined ? { distanceMeters: Number(set.distanceMeters) } : {}),
+    ...(set.targetMinReps !== undefined ? { targetMinReps: set.targetMinReps } : {}),
+    ...(set.targetMaxReps !== undefined ? { targetMaxReps: set.targetMaxReps } : {}),
+    ...(set.notes ? { notes: set.notes } : {}),
+  })),
+  ...(exercise.notes ? { notes: exercise.notes } : {}),
+});
+
+const getRequiredSetValue = (set, trackingType) => {
+  if (trackingType === 'duration') return set.durationSeconds;
+  if (trackingType === 'distance') return set.distanceMeters;
+  return set.reps;
+};
+
+const countCompletedSets = (session) => (
+  (session?.sessionExercises || []).reduce(
+    (total, exercise) => total + (exercise.sets || []).filter((set) => set.completed).length,
+    0
+  )
+);
+
+const countIncompleteSets = (session) => (
+  (session?.sessionExercises || []).reduce(
+    (total, exercise) => total + (exercise.sets || []).filter((set) => !set.completed).length,
+    0
+  )
+);
+
+const formatPreviousSet = (set, trackingType, weightUnit) => {
+  if (!set) return '';
+  if (trackingType === 'duration') {
+    return set.durationSeconds === undefined ? '' : `${set.durationSeconds} sec`;
+  }
+  if (trackingType === 'distance') {
+    return set.distanceMeters === undefined ? '' : `${set.distanceMeters} m`;
+  }
+  const values = [];
+  if (set.weightKg !== undefined) {
+    const weight = weightUnit === 'lbs' ? set.weightKg * LBS_PER_KG : set.weightKg;
+    values.push(`${Number(weight.toFixed(1))} ${weightUnit}`);
+  }
+  if (set.reps !== undefined) values.push(`${set.reps} reps`);
+  return values.join(' × ');
+};
+
+const canMarkAllFilledSetsComplete = (session) => (
+  (session?.sessionExercises || []).every((exercise) => (
+    (exercise.sets || []).every((set) => (
+      set.completed || getRequiredSetValue(set, exercise.trackingType) !== undefined
+    ))
+  ))
+);
+
+const replaceDraftExercise = (session, exerciseIndex, update) => ({
+  ...session,
+  sessionExercises: session.sessionExercises.map((exercise, index) => (
+    index === exerciseIndex ? update(exercise) : exercise
+  )),
+});
+
+export default function WorkoutSessionsView({
+  active,
+  activeSplit,
+  activeSplitDay,
+  isTodaySkipped,
+  timeZone,
+  weightUnit,
+  pendingExerciseId,
+  onPendingExerciseConsumed,
+  onSkipExercise,
+  onWorkoutChanged,
+}) {
+  const queryClient = useQueryClient();
+  const { user } = useAuth();
+  const ownerId = user?._id || user?.id;
+  const localQueryKey = useMemo(
+    () => ['fitness', 'sessions', 'local-drafts', ownerId],
+    [ownerId]
+  );
+  const [draft, setDraft] = useState(null);
+  const [isOnline, setIsOnline] = useState(() => (
+    typeof navigator === 'undefined' || navigator.onLine
+  ));
+  const [syncStatus, setSyncStatus] = useState('checking');
+  const [syncError, setSyncError] = useState('');
+  const [storageError, setStorageError] = useState('');
+  const [conflictServer, setConflictServer] = useState(null);
+  const [conflictDraft, setConflictDraft] = useState(null);
+  const [selectedExerciseId, setSelectedExerciseId] = useState('');
+  const [exerciseSearch, setExerciseSearch] = useState('');
+  const [muscleGroupFilter, setMuscleGroupFilter] = useState('all');
+  const [equipmentFilter, setEquipmentFilter] = useState('all');
+  const [finishDialogOpen, setFinishDialogOpen] = useState(false);
+  const [skipTarget, setSkipTarget] = useState(null);
+  const [skipDialogMode, setSkipDialogMode] = useState('');
+  const [skipReason, setSkipReason] = useState('');
+  const [discardDialogOpen, setDiscardDialogOpen] = useState(false);
+  const [working, setWorking] = useState('');
+  const [notice, setNotice] = useState('');
+  const [elapsedSeconds, setElapsedSeconds] = useState(0);
+  const [restDuration, setRestDuration] = useState(90);
+  const [restRemaining, setRestRemaining] = useState(0);
+  const [finishButtonResult, setFinishButtonResult] = useState(null);
+  const [completionSummary, setCompletionSummary] = useState(null);
+  const finishDialogRef = useDialogFocus(finishDialogOpen, () => {
+    if (!working) setFinishDialogOpen(false);
+  });
+  const summaryDialogRef = useDialogFocus(Boolean(completionSummary), () => {
+    setCompletionSummary(null);
+  });
+  const skipDialogRef = useDialogFocus(Boolean(skipDialogMode), () => {
+    if (!working) setSkipDialogMode('');
+  });
+  const discardDialogRef = useDialogFocus(discardDialogOpen, () => {
+    if (!working) setDiscardDialogOpen(false);
+  });
+  const draftRef = useRef(null);
+  const hydratedRef = useRef(false);
+  const syncRunningRef = useRef(false);
+  const saveTimerRef = useRef(null);
+
+  const activeSessionQuery = useQuery({
+    queryKey: ['fitness', 'sessions', 'active'],
+    queryFn: ({ signal }) => fitnessApi.getActiveWorkoutSession({ signal }),
+    enabled: active,
+    retry: false,
+    refetchOnWindowFocus: true,
+  });
+  const localDraftsQuery = useQuery({
+    queryKey: localQueryKey,
+    queryFn: () => getWorkoutSessionDrafts(ownerId),
+    enabled: active && Boolean(ownerId),
+    retry: false,
+    staleTime: Infinity,
+  });
+  const exercisesQuery = useQuery({
+    queryKey: ['fitness', 'exercises'],
+    queryFn: ({ signal }) => fitnessApi.getExercises({ signal }),
+    enabled: active,
+    staleTime: 5 * 60 * 1000,
+  });
+  const sessionsQuery = useQuery({
+    queryKey: ['fitness', 'sessions', 'history', 0],
+    queryFn: ({ signal }) => fitnessApi.getWorkoutSessions(0, { signal }),
+    enabled: active,
+    staleTime: 30 * 1000,
+  });
+  const legacyWorkoutsQuery = useQuery({
+    queryKey: ['fitness', 'workouts', 'repeat-last'],
+    queryFn: ({ signal }) => fitnessApi.getWorkoutHistory(0, { signal }),
+    enabled: active,
+    staleTime: 30 * 1000,
+  });
+  const exercises = exercisesQuery.data || [];
+  const completedSessions = useMemo(
+    () => (sessionsQuery.data || []).filter((session) => session.status === 'completed'),
+    [sessionsQuery.data]
+  );
+  const latestLegacyWorkout = useMemo(() => {
+    const workouts = legacyWorkoutsQuery.data || [];
+    if (!workouts.length) return undefined;
+    const latest = workouts[0];
+    const legacyWorkouts = latest.sessionId
+      ? workouts.filter((workout) => workout.sessionId === latest.sessionId).reverse()
+      : [latest];
+    return { ...latest, legacyWorkouts };
+  }, [legacyWorkoutsQuery.data]);
+  const latestCompletedSession = useMemo(() => {
+    const latestSession = completedSessions[0];
+    if (!latestSession) return latestLegacyWorkout;
+    if (!latestLegacyWorkout) return latestSession;
+    const sessionDate = new Date(latestSession.endedAt || latestSession.startedAt).getTime();
+    const legacyDate = new Date(latestLegacyWorkout.workoutDate).getTime();
+    return sessionDate >= legacyDate ? latestSession : latestLegacyWorkout;
+  }, [completedSessions, latestLegacyWorkout]);
+  const visibleExercises = useMemo(() => {
+    const recentNames = new Set([
+      ...(legacyWorkoutsQuery.data || []).slice(0, 20).map((workout) => workout.exerciseName),
+      ...completedSessions.flatMap((session) => (
+        session.sessionExercises || []
+      ).map((exercise) => exercise.exerciseName)),
+    ].map((name) => String(name || '').toLowerCase()));
+    return exercises
+      .filter((exercise) => (
+        exercise.name.toLowerCase().includes(exerciseSearch.trim().toLowerCase())
+        && (muscleGroupFilter === 'all' || exercise.muscleGroup === muscleGroupFilter)
+        && (equipmentFilter === 'all' || exercise.equipment === equipmentFilter)
+      ))
+      .sort((first, second) => (
+        Number(recentNames.has(second.name.toLowerCase()))
+        - Number(recentNames.has(first.name.toLowerCase()))
+        || first.name.localeCompare(second.name)
+      ));
+  }, [
+    completedSessions,
+    equipmentFilter,
+    exerciseSearch,
+    exercises,
+    legacyWorkoutsQuery.data,
+    muscleGroupFilter,
+  ]);
+  const previousSetsByExercise = useMemo(() => {
+    const history = [];
+    for (const session of completedSessions) {
+      for (const exercise of session.sessionExercises || []) {
+        history.push({
+          name: exercise.exerciseName,
+          date: new Date(session.endedAt || session.startedAt).getTime(),
+          sets: exercise.sets || [],
+        });
+      }
+    }
+    for (const workout of legacyWorkoutsQuery.data || []) {
+      history.push({
+        name: workout.exerciseName,
+        date: new Date(workout.workoutDate).getTime(),
+        sets: (workout.sets || []).map((set) => ({
+          ...set,
+          weightKg: set.weight === undefined
+            ? undefined
+            : workout.weightUnit === 'lbs' ? set.weight / LBS_PER_KG : set.weight,
+          durationSeconds: set.durationSeconds === undefined && set.duration !== undefined
+            ? Math.round(set.duration * 60)
+            : set.durationSeconds,
+        })),
+      });
+    }
+    history.sort((first, second) => second.date - first.date);
+    const latestByName = new Map();
+    for (const entry of history) {
+      const key = String(entry.name || '').toLowerCase();
+      if (key && !latestByName.has(key)) latestByName.set(key, entry.sets);
+    }
+    return latestByName;
+  }, [completedSessions, legacyWorkoutsQuery.data]);
+  const selectedWeightUnit = draft?.session?.weightUnit || weightUnit;
+  const completedSetCount = countCompletedSets(draft?.session);
+  const incompleteSetCount = countIncompleteSets(draft?.session);
+
+  useEffect(() => {
+    if (!draft?.session?.startedAt) {
+      setElapsedSeconds(0);
+      return undefined;
+    }
+    const updateElapsed = () => {
+      setElapsedSeconds(Math.max(
+        0,
+        Math.floor((Date.now() - new Date(draft.session.startedAt).getTime()) / 1000)
+      ));
+    };
+    updateElapsed();
+    const timer = window.setInterval(updateElapsed, 1000);
+    return () => window.clearInterval(timer);
+  }, [draft?.session?.startedAt]);
+
+  useEffect(() => {
+    if (!restRemaining) return undefined;
+    const timer = window.setInterval(() => {
+      setRestRemaining((remaining) => Math.max(0, remaining - 1));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [restRemaining > 0]);
+
+  const replaceDraft = useCallback((nextDraft) => {
+    draftRef.current = nextDraft;
+    setDraft(nextDraft);
+  }, []);
+
+  const storeDraft = useCallback(async (nextDraft) => {
+    try {
+      await saveWorkoutSessionDraft(ownerId, nextDraft);
+      setStorageError('');
+      queryClient.setQueryData(localQueryKey, (current = []) => {
+        const remaining = current.filter((entry) => entry.sessionId !== nextDraft.sessionId);
+        return [...remaining, nextDraft];
+      });
+      return true;
+    } catch (error) {
+      setStorageError(error.message || 'Could not save an offline copy of this workout.');
+      return false;
+    }
+  }, [localQueryKey, ownerId, queryClient]);
+
+  const removeLocalDraft = useCallback(async (sessionId) => {
+    try {
+      await deleteWorkoutSessionDraft(ownerId, sessionId);
+      queryClient.setQueryData(localQueryKey, (current = []) => (
+        current.filter((entry) => entry.sessionId !== sessionId)
+      ));
+      setStorageError('');
+      return true;
+    } catch (error) {
+      setStorageError(error.message || 'Could not remove the offline workout copy.');
+      return false;
+    }
+  }, [localQueryKey, ownerId, queryClient]);
+
+  const flushDraft = useCallback(async () => {
+    if (syncRunningRef.current) return false;
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      setIsOnline(false);
+      setSyncStatus('offline');
+      return false;
+    }
+
+    syncRunningRef.current = true;
+    setSyncStatus('saving');
+    setSyncError('');
+    let synced = false;
+    try {
+      while (true) {
+        const sending = draftRef.current;
+        if (!sending || (!sending.pendingStart && !sending.dirty)) {
+          synced = true;
+          break;
+        }
+
+        if (sending.pendingStart) {
+          const startingVersion = sending.localVersion || 0;
+          const remote = await fitnessApi.startWorkoutSession(sending.startPayload);
+          const latest = draftRef.current || sending;
+          const changedWhileStarting = (latest.localVersion || 0) !== startingVersion;
+          const nextDraft = {
+            ...latest,
+            pendingStart: false,
+            baseRevision: remote.revision,
+            dirty: changedWhileStarting || latest.dirty,
+            session: {
+              ...remote,
+              ...(changedWhileStarting
+                ? {
+                  sessionExercises: latest.session.sessionExercises,
+                  notes: latest.session.notes,
+                }
+                : {}),
+            },
+          };
+          replaceDraft(nextDraft);
+          await storeDraft(nextDraft);
+          continue;
+        }
+
+        const remote = await fitnessApi.updateWorkoutSession(
+          sending.sessionId,
+          {
+            revision: sending.baseRevision,
+            exercises: (sending.session.sessionExercises || []).map(toUpdateExercise),
+            notes: sending.session.notes || '',
+          }
+        );
+        const latest = draftRef.current || sending;
+        const changedDuringSave = (latest.localVersion || 0) !== (sending.localVersion || 0);
+        const nextDraft = {
+          ...latest,
+          baseRevision: remote.revision,
+          dirty: changedDuringSave,
+          session: changedDuringSave
+            ? {
+              ...remote,
+              sessionExercises: latest.session.sessionExercises,
+              notes: latest.session.notes,
+            }
+            : remote,
+        };
+        replaceDraft(nextDraft);
+        await storeDraft(nextDraft);
+      }
+
+      setSyncStatus('saved');
+      synced = true;
+    } catch (error) {
+      synced = false;
+      if (error?.response?.status === 409) {
+        setSyncStatus('conflict');
+        setSyncError(getApiErrorMessage(
+          error,
+          'This workout changed elsewhere. Choose which version to keep.'
+        ));
+        try {
+          const currentDraft = draftRef.current;
+          if (currentDraft && !currentDraft.pendingStart) {
+            const remote = await fitnessApi.getWorkoutSession(currentDraft.sessionId);
+            setConflictServer(remote);
+          }
+        } catch (reloadError) {
+          setSyncError(getApiErrorMessage(
+            reloadError,
+            'The server version could not be loaded. Your device copy is still saved.'
+          ));
+        }
+      } else if (!error?.response || (typeof navigator !== 'undefined' && !navigator.onLine)) {
+        setIsOnline(false);
+        setSyncStatus('offline');
+        setSyncError('Offline. Your edits are saved on this device and will sync when you reconnect.');
+      } else {
+        setSyncStatus('error');
+        setSyncError(getApiErrorMessage(error, 'Could not sync this workout. Your device copy is saved.'));
+      }
+    } finally {
+      syncRunningRef.current = false;
+    }
+    return synced;
+  }, [replaceDraft, storeDraft]);
+
+  useEffect(() => {
+    if (
+      !active
+      || !ownerId
+      || hydratedRef.current
+      || !activeSessionQuery.isFetched
+      || !localDraftsQuery.isFetched
+    ) return;
+
+    hydratedRef.current = true;
+    const localCandidates = [...(localDraftsQuery.data || [])]
+      .filter((entry) => (
+        entry.pendingStart || entry.dirty || entry.session?.status === 'in_progress'
+      ))
+      .sort((first, second) => (
+        new Date(second.updatedAt || 0) - new Date(first.updatedAt || 0)
+      ));
+    const local = localCandidates[0];
+    const remote = activeSessionQuery.data;
+
+    if (remote) {
+      const remoteDraft = {
+        sessionId: remote.sessionId,
+        session: remote,
+        startPayload: null,
+        pendingStart: false,
+        dirty: false,
+        baseRevision: remote.revision,
+        localVersion: 0,
+      };
+      if (local?.sessionId === remote.sessionId) {
+        const hasRevisionConflict = (
+          local.dirty
+          && !local.pendingStart
+          && local.baseRevision !== remote.revision
+        );
+        const restored = {
+          ...remoteDraft,
+          ...local,
+          session: {
+            ...remote,
+            ...(local.dirty || local.pendingStart
+              ? {
+                sessionExercises: local.session.sessionExercises,
+                notes: local.session.notes,
+              }
+              : {}),
+          },
+          pendingStart: false,
+          baseRevision: remote.revision,
+          dirty: Boolean(local.dirty || local.pendingStart),
+        };
+        replaceDraft(restored);
+        if (hasRevisionConflict) {
+          setConflictServer(remote);
+          setSyncStatus('conflict');
+          setSyncError('The server has newer edits than this device. Choose which version to keep.');
+        } else if (restored.dirty) {
+          setSyncStatus('pending');
+        } else {
+          setSyncStatus('saved');
+        }
+      } else {
+        replaceDraft(remoteDraft);
+        setSyncStatus('saved');
+        if (local?.pendingStart) {
+          setConflictDraft(local);
+          setSyncStatus('conflict');
+          setSyncError('Another workout is already active. Your unsynced workout is still on this device.');
+        }
+        void storeDraft(remoteDraft);
+      }
+    } else if (local?.pendingStart) {
+      replaceDraft(local);
+      setSyncStatus('pending');
+    } else {
+      replaceDraft(null);
+      setSyncStatus(activeSessionQuery.error ? 'error' : 'saved');
+    }
+  }, [
+    active,
+    activeSessionQuery.data,
+    activeSessionQuery.error,
+    activeSessionQuery.isFetched,
+    localDraftsQuery.data,
+    localDraftsQuery.isFetched,
+    ownerId,
+    storeDraft,
+  ]);
+
+  useEffect(() => {
+    const handleOnline = () => {
+      setIsOnline(true);
+      void activeSessionQuery.refetch();
+      void flushDraft();
+    };
+    const handleOffline = () => {
+      setIsOnline(false);
+      if (draftRef.current?.dirty || draftRef.current?.pendingStart) {
+        setSyncStatus('offline');
+      }
+    };
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+      if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
+    };
+  }, [activeSessionQuery.refetch, flushDraft]);
+
+  useEffect(() => {
+    if (!active || (!draft?.dirty && !draft?.pendingStart)) return undefined;
+    if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
+    saveTimerRef.current = window.setTimeout(() => {
+      void flushDraft();
+    }, 650);
+    return () => {
+      if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
+    };
+  }, [active, draft?.dirty, draft?.localVersion, draft?.pendingStart, flushDraft]);
+
+  const editSession = (update) => {
+    const current = draftRef.current;
+    if (!current) return;
+    const nextDraft = {
+      ...current,
+      session: update(current.session),
+      dirty: true,
+      localVersion: (current.localVersion || 0) + 1,
+    };
+    replaceDraft(nextDraft);
+    setSyncStatus('pending');
+    setSyncError('');
+    void storeDraft(nextDraft);
+  };
+
+  const beginSession = async (mode, sourceSessionId) => {
+    if (working || draft || isTodaySkipped) return;
+    if (mode === 'plan' && (!activeSplit || !activeSplitDay || activeSplitDay.isRest)) return;
+    if (mode === 'repeat_last' && !latestCompletedSession) return;
+
+    const sessionId = createSessionId();
+    const startPayload = {
+      sessionId,
+      mode,
+      weightUnit,
+      timeZone,
+      ...(sourceSessionId ? { sourceSessionId } : {}),
+      ...(mode === 'plan' ? { splitId: activeSplit._id } : {}),
+    };
+    const localSession = mode === 'repeat_last'
+      ? makeRepeatDraft(latestCompletedSession, sessionId, weightUnit, timeZone)
+      : buildLocalSession({
+        sessionId,
+        mode,
+        activeSplit,
+        activeSplitDay,
+        exercises,
+        weightUnit,
+        timeZone,
+      });
+    setWorking('starting');
+    setSyncError('');
+    setNotice('');
+    try {
+      let session = null;
+      let pendingStart = false;
+      if (isOnline) {
+        try {
+          session = await fitnessApi.startWorkoutSession(startPayload);
+        } catch (error) {
+          if (error?.response) throw error;
+          pendingStart = true;
+        }
+      } else {
+        pendingStart = true;
+      }
+      const nextDraft = {
+        sessionId,
+        session: session || localSession,
+        startPayload,
+        pendingStart,
+        dirty: false,
+        baseRevision: session?.revision ?? 0,
+        localVersion: 0,
+      };
+      if (pendingStart) {
+        const stored = await storeDraft(nextDraft);
+        if (!stored) throw new Error('Could not save this offline workout on this device.');
+        setSyncStatus('offline');
+      } else {
+        replaceDraft(nextDraft);
+        await storeDraft(nextDraft);
+        setSyncStatus('saved');
+        queryClient.setQueryData(['fitness', 'sessions', 'active'], session);
+      }
+      replaceDraft(nextDraft);
+      await onWorkoutChanged?.();
+    } catch (error) {
+      setSyncError(error?.response
+        ? getApiErrorMessage(error, 'Could not start this workout.')
+        : error.message || 'Could not start this workout.');
+      setSyncStatus('error');
+    } finally {
+      setWorking('');
+    }
+  };
+
+  const addExercise = () => {
+    if (!selectedExerciseId) return;
+    addExerciseById(selectedExerciseId);
+  };
+
+  const addExerciseById = useCallback((exerciseId) => {
+    const currentDraft = draftRef.current;
+    if (!exerciseId || !currentDraft) return false;
+    const exercise = exercises.find((item) => item._id === exerciseId);
+    if (!exercise) return false;
+    const trackingType = resolveTrackingType(exercise);
+    const nextDraft = {
+      ...currentDraft,
+      session: {
+        ...currentDraft.session,
+        sessionExercises: [
+          ...(currentDraft.session.sessionExercises || []),
+          {
+            exerciseId: exercise._id,
+            exerciseName: exercise.name,
+            trackingType,
+            notes: '',
+            sets: [createBlankSet(trackingType)],
+          },
+        ],
+      },
+      dirty: true,
+      localVersion: (currentDraft.localVersion || 0) + 1,
+    };
+    replaceDraft(nextDraft);
+    setSyncStatus('pending');
+    setSyncError('');
+    void storeDraft(nextDraft);
+    setSelectedExerciseId('');
+    return true;
+  }, [exercises, replaceDraft, storeDraft]);
+
+  const pendingExerciseHandledRef = useRef('');
+  useEffect(() => {
+    if (!pendingExerciseId) {
+      pendingExerciseHandledRef.current = '';
+      return;
+    }
+    if (
+      pendingExerciseHandledRef.current === pendingExerciseId
+      || !draft
+      || exercisesQuery.isPending
+      || exercisesQuery.error
+    ) return;
+    if (addExerciseById(pendingExerciseId)) {
+      pendingExerciseHandledRef.current = pendingExerciseId;
+      onPendingExerciseConsumed?.();
+    }
+  }, [
+    addExerciseById,
+    draft,
+    exercisesQuery.error,
+    exercisesQuery.isPending,
+    onPendingExerciseConsumed,
+    pendingExerciseId,
+  ]);
+
+  const updateExercise = (exerciseIndex, changes) => {
+    editSession((session) => replaceDraftExercise(
+      session,
+      exerciseIndex,
+      (exercise) => ({ ...exercise, ...changes })
+    ));
+  };
+
+  const moveExercise = (exerciseIndex, direction) => {
+    editSession((session) => {
+      const nextExercises = [...session.sessionExercises];
+      const destination = exerciseIndex + direction;
+      if (destination < 0 || destination >= nextExercises.length) return session;
+      [nextExercises[exerciseIndex], nextExercises[destination]] = [
+        nextExercises[destination],
+        nextExercises[exerciseIndex],
+      ];
+      return { ...session, sessionExercises: nextExercises };
+    });
+  };
+
+  const updateSet = (exerciseIndex, setIndex, field, value) => {
+    if (field === 'completed' && value) setRestRemaining(restDuration);
+    editSession((session) => replaceDraftExercise(session, exerciseIndex, (exercise) => ({
+      ...exercise,
+      sets: exercise.sets.map((set, index) => {
+        if (index !== setIndex) return set;
+        if (field === 'completed') return { ...set, completed: value };
+        const clearsRequiredValue = (
+          (field === 'reps' && exercise.trackingType === 'reps')
+          || (field === 'durationSeconds' && exercise.trackingType === 'duration')
+          || (field === 'distanceMeters' && exercise.trackingType === 'distance')
+        );
+        if (value === '') {
+          return {
+            ...set,
+            [field]: undefined,
+            ...(clearsRequiredValue ? { completed: false } : {}),
+          };
+        }
+        const numericValue = Number(value);
+        return {
+          ...set,
+          [field]: Number.isFinite(numericValue) ? numericValue : undefined,
+        };
+      }),
+    })));
+  };
+
+  const addSet = (exerciseIndex) => {
+    editSession((session) => replaceDraftExercise(session, exerciseIndex, (exercise) => ({
+      ...exercise,
+      sets: [
+        ...exercise.sets,
+        exercise.sets.length
+          ? { ...exercise.sets[exercise.sets.length - 1], completed: false }
+          : createBlankSet(exercise.trackingType),
+      ],
+    })));
+  };
+
+  const removeSet = (exerciseIndex, setIndex) => {
+    editSession((session) => replaceDraftExercise(session, exerciseIndex, (exercise) => ({
+      ...exercise,
+      sets: exercise.sets.filter((_set, index) => index !== setIndex),
+    })));
+  };
+
+  const removeExercise = (exerciseIndex) => {
+    editSession((session) => ({
+      ...session,
+      sessionExercises: session.sessionExercises.filter((_exercise, index) => index !== exerciseIndex),
+    }));
+  };
+
+  const openFinishDialog = () => {
+    if (!completedSetCount) {
+      setSyncError('Complete at least one set before finishing this workout.');
+      return;
+    }
+    setFinishDialogOpen(true);
+  };
+
+  const finishSession = async (incompleteAction) => {
+    if (!draft || working) return;
+    setWorking('finishing');
+    setFinishButtonResult(null);
+    setSyncError('');
+    const saved = await flushDraft();
+    if (!saved) {
+      setWorking('');
+      setFinishDialogOpen(false);
+      return;
+    }
+    try {
+      const result = await fitnessApi.finishWorkoutSession(draft.sessionId, { incompleteAction });
+      const completedSession = result.session;
+      const finishedExercises = completedSession.sessionExercises || [];
+      const finishedSets = finishedExercises.flatMap((exercise) => (
+        (exercise.sets || []).filter((set) => set.completed)
+      ));
+      const volumeKg = finishedSets.reduce((total, set) => (
+        total + (set.weightKg || 0) * (set.reps || 0)
+      ), 0);
+      setCompletionSummary({
+        durationMinutes: Math.max(
+          0,
+          Math.round((
+            new Date(completedSession.endedAt).getTime()
+            - new Date(completedSession.startedAt).getTime()
+          ) / 60000)
+        ),
+        exerciseCount: finishedExercises.filter(
+          (exercise) => exercise.sets?.some((set) => set.completed)
+        ).length,
+        setCount: finishedSets.length,
+        volumeKg,
+        xpAwarded: result.xpAwarded,
+      });
+      await removeLocalDraft(draft.sessionId);
+      replaceDraft(null);
+      setFinishDialogOpen(false);
+      setSyncStatus('saved');
+      setFinishButtonResult('success');
+      queryClient.setQueryData(['fitness', 'sessions', 'active'], null);
+      await queryClient.invalidateQueries({ queryKey: ['fitness', 'sessions'] });
+      await onWorkoutChanged?.();
+    } catch (error) {
+      setSyncError(getApiErrorMessage(error, 'Could not finish this workout. Your saved draft is still available.'));
+      setSyncStatus('error');
+      setFinishButtonResult('error');
+    } finally {
+      setWorking('');
+    }
+  };
+
+  const skipActiveSession = async () => {
+    if (!draft || working) return;
+    setWorking('skipping');
+    setSyncError('');
+    const saved = await flushDraft();
+    if (!saved) {
+      setWorking('');
+      setSkipDialogMode('');
+      return;
+    }
+    try {
+      await fitnessApi.skipWorkoutSession(
+        draft.sessionId,
+        skipReason ? { skipReason } : {}
+      );
+      await removeLocalDraft(draft.sessionId);
+      replaceDraft(null);
+      setSkipDialogMode('');
+      setNotice('Workout marked as skipped. Your saved entries are kept; no XP was awarded.');
+      queryClient.setQueryData(['fitness', 'sessions', 'active'], null);
+      await queryClient.invalidateQueries({ queryKey: ['fitness', 'sessions'] });
+      await onWorkoutChanged?.();
+    } catch (error) {
+      setSyncError(getApiErrorMessage(error, 'Could not skip this workout. Your saved draft is still available.'));
+    } finally {
+      setWorking('');
+    }
+  };
+
+  const skipToday = async () => {
+    if (working || !isOnline) return;
+    setWorking('skipping-today');
+    setSyncError('');
+    try {
+      await fitnessApi.createSkippedWorkoutSession({
+        sessionId: createSessionId(),
+        ...(skipReason ? { skipReason } : {}),
+        timeZone,
+        ...(activeSplit && activeSplitDay && !activeSplitDay.isRest
+          ? { splitId: activeSplit._id }
+          : {}),
+      });
+      setSkipDialogMode('');
+      setNotice('Today is marked as skipped. No XP was awarded.');
+      await queryClient.invalidateQueries({ queryKey: ['fitness', 'sessions'] });
+      await onWorkoutChanged?.();
+    } catch (error) {
+      setSyncError(getApiErrorMessage(error, 'Could not mark today as skipped.'));
+    } finally {
+      setWorking('');
+    }
+  };
+
+  const confirmSkip = () => (
+    skipDialogMode === 'today' ? skipToday() : skipActiveSession()
+  );
+
+  const cancelSkip = () => setSkipDialogMode('');
+
+  const discardSession = async () => {
+    if (!draft || working) return;
+    setWorking('discarding');
+    setSyncError('');
+    try {
+      if (!draft.pendingStart) await fitnessApi.deleteWorkoutSession(draft.sessionId);
+      await removeLocalDraft(draft.sessionId);
+      replaceDraft(null);
+      setDiscardDialogOpen(false);
+      setNotice('Workout draft discarded.');
+      queryClient.setQueryData(['fitness', 'sessions', 'active'], null);
+      await queryClient.invalidateQueries({ queryKey: ['fitness', 'sessions'] });
+    } catch (error) {
+      setSyncError(getApiErrorMessage(error, 'Could not discard this workout. Your saved draft is still available.'));
+    } finally {
+      setWorking('');
+    }
+  };
+
+  const skipExercise = async () => {
+    if (!skipTarget || !draft || !onSkipExercise || working) return;
+    setWorking('skipping-exercise');
+    setSyncError('');
+    const saved = await flushDraft();
+    if (!saved) {
+      setWorking('');
+      setSkipTarget(null);
+      return;
+    }
+    try {
+      await onSkipExercise(skipTarget);
+      const index = draft.session.sessionExercises.findIndex(
+        (exercise) => exercise.planExerciseIndex === skipTarget.planExerciseIndex
+      );
+      if (index >= 0) removeExercise(index);
+      setSkipTarget(null);
+    } catch (error) {
+      setSyncError(getApiErrorMessage(error, 'Could not skip this exercise. Your workout is unchanged.'));
+    } finally {
+      setWorking('');
+    }
+  };
+
+  const restoreServerDraft = async () => {
+    if (!conflictServer) return;
+    if (conflictDraft) await removeLocalDraft(conflictDraft.sessionId);
+    const restored = {
+      sessionId: conflictServer.sessionId,
+      session: conflictServer,
+      startPayload: null,
+      pendingStart: false,
+      dirty: false,
+      baseRevision: conflictServer.revision,
+      localVersion: 0,
+    };
+    replaceDraft(restored);
+    setConflictServer(null);
+    setConflictDraft(null);
+    setSyncError('');
+    setSyncStatus('saved');
+    await storeDraft(restored);
+  };
+
+  const keepLocalDraft = () => {
+    if (!draft || !conflictServer || draft.sessionId !== conflictServer.sessionId) return;
+    const kept = {
+      ...draft,
+      session: {
+        ...conflictServer,
+        sessionExercises: draft.session.sessionExercises,
+        notes: draft.session.notes,
+      },
+      baseRevision: conflictServer.revision,
+      pendingStart: false,
+      dirty: true,
+      localVersion: (draft.localVersion || 0) + 1,
+    };
+    replaceDraft(kept);
+    setConflictServer(null);
+    setSyncError('');
+    setSyncStatus('pending');
+    void storeDraft(kept);
+  };
+
+  const discardConflictingDraft = async () => {
+    if (!conflictDraft) return;
+    await removeLocalDraft(conflictDraft.sessionId);
+    setConflictDraft(null);
+    setSyncError('');
+    setSyncStatus('saved');
+  };
+
+  const retrySync = () => {
+    setSyncError('');
+    void activeSessionQuery.refetch().then(() => flushDraft());
+  };
+
+  const handleSkipExercise = (exercise) => {
+    if (exercise.planExerciseIndex === undefined || draft?.session.mode !== 'plan') return;
+    setSkipTarget(exercise);
+  };
+
+  if (!ownerId) {
+    return <p role="alert" className="text-sm text-[var(--color-danger)]">Sign in to track workout sessions.</p>;
+  }
+
+  const isRestoring = active && !hydratedRef.current
+    && (activeSessionQuery.isPending || localDraftsQuery.isPending);
+
+  return (
+    <section className="space-y-4">
+      {notice && <p role="status" className="text-sm text-[var(--color-success)]">{notice}</p>}
+      {syncError && (
+        <div role="alert" className="rounded-lg border border-[var(--color-danger)]/40 p-3 text-sm text-[var(--color-danger)]">
+          <p>{syncError}</p>
+          {(syncStatus === 'offline' || syncStatus === 'error') && (
+            <Button type="button" className="mt-2" size="sm" variant="secondary" onClick={retrySync}>
+              Try sync again
+            </Button>
+          )}
+        </div>
+      )}
+      {storageError && (
+        <p role="alert" className="text-sm text-[var(--color-danger)]">
+          {storageError} Online changes can still be saved to the server.
+        </p>
+      )}
+      {localDraftsQuery.error && !storageError && (
+        <p role="alert" className="text-sm text-[var(--color-danger)]">
+          Offline recovery is unavailable: {localDraftsQuery.error.message}
+        </p>
+      )}
+      {isRestoring ? (
+        <p role="status" className="text-sm text-[var(--color-muted)]">Checking for a saved workout...</p>
+      ) : draft ? (
+        <Card className="space-y-4 p-4">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h2 className="font-semibold text-white">
+                Workout in progress
+              </h2>
+              {draft.session.planNameSnapshot && (
+                <p className="mt-1 text-sm text-[var(--color-muted)]">{draft.session.planNameSnapshot}</p>
+              )}
+              <p className="mt-1 text-sm text-[var(--color-muted)]">
+                Your entries save as you go. Finish to count completed sets and award XP.
+              </p>
+            </div>
+            <span className="rounded-full bg-[var(--color-surface-2)] px-2.5 py-1 text-xs text-[var(--color-muted)]">
+              {syncStatus === 'saving'
+                ? 'Saving…'
+                : syncStatus === 'offline'
+                  ? 'Saved on this device'
+                  : syncStatus === 'pending'
+                    ? 'Changes waiting to save'
+                    : syncStatus === 'conflict'
+                      ? 'Needs your choice'
+                      : 'Saved'}
+            </span>
+          </div>
+          {!isOnline && (
+            <p role="status" className="text-sm text-[var(--color-muted)]">
+              Offline. Changes are kept on this device and will sync when you reconnect. Finish, skip, and discard need a connection.
+            </p>
+          )}
+          {syncStatus === 'conflict' && (
+            <div className="flex flex-wrap gap-2">
+              {conflictServer && draft.sessionId === conflictServer.sessionId && (
+                <Button type="button" size="sm" variant="secondary" onClick={keepLocalDraft}>
+                  Keep this device’s edits
+                </Button>
+              )}
+              {conflictServer && (
+                <Button type="button" size="sm" variant="secondary" onClick={restoreServerDraft}>
+                  Use server version
+                </Button>
+              )}
+              {conflictDraft && (
+                <Button type="button" size="sm" variant="secondary" onClick={discardConflictingDraft}>
+                  Discard unsynced workout
+                </Button>
+              )}
+            </div>
+          )}
+          {draft.pendingStart && (
+            <p role="status" className="text-sm text-[var(--color-muted)]">
+              This workout will be created on the server when you reconnect.
+            </p>
+          )}
+          <div className="space-y-3">
+            {(draft.session.sessionExercises || []).map((exercise, exerciseIndex) => (
+              <Card
+                key={`${exercise.planExerciseIndex ?? exercise.exerciseId ?? exercise.exerciseName}-${exerciseIndex}`}
+                className="space-y-3 p-3"
+              >
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div>
+                    <h3 className="font-medium text-white">{exercise.exerciseName}</h3>
+                    <p className="text-xs text-[var(--color-muted)]">
+                      {exercise.trackingType === 'duration'
+                        ? 'Track time'
+                        : exercise.trackingType === 'distance'
+                          ? 'Track distance'
+                          : 'Track reps'}
+                      {exercise.sets?.length ? ` · ${exercise.sets.length} sets` : ''}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap justify-end gap-2">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      aria-label={`Move ${exercise.exerciseName} up`}
+                      disabled={Boolean(working) || exerciseIndex === 0}
+                      onClick={() => moveExercise(exerciseIndex, -1)}
+                    >
+                      Move up
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      aria-label={`Move ${exercise.exerciseName} down`}
+                      disabled={
+                        Boolean(working)
+                        || exerciseIndex === draft.session.sessionExercises.length - 1
+                      }
+                      onClick={() => moveExercise(exerciseIndex, 1)}
+                    >
+                      Move down
+                    </Button>
+                    {draft.session.mode === 'plan' && exercise.planExerciseIndex !== undefined && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        disabled={!isOnline || Boolean(working)}
+                        onClick={() => handleSkipExercise(exercise)}
+                      >
+                        Skip exercise
+                      </Button>
+                    )}
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      disabled={Boolean(working)}
+                      onClick={() => removeExercise(exerciseIndex)}
+                    >
+                      Remove
+                    </Button>
+                  </div>
+                </div>
+                <Input
+                  label="Exercise note (optional)"
+                  value={exercise.notes || ''}
+                  disabled={Boolean(working)}
+                  onChange={(event) => updateExercise(exerciseIndex, { notes: event.target.value })}
+                  placeholder="Add a note for this exercise"
+                />
+                <div className="space-y-2">
+                  {(exercise.sets || []).map((set, setIndex) => (
+                    <div
+                      key={`${exerciseIndex}-set-${setIndex}`}
+                      className="flex flex-wrap items-end gap-2 border-t border-[var(--color-line)] pt-2"
+                    >
+                      <label className="flex items-center gap-2 pb-2 text-xs text-[var(--color-muted)]">
+                        <input
+                          type="checkbox"
+                          checked={Boolean(set.completed)}
+                          disabled={
+                            Boolean(working)
+                            || (
+                              !set.completed
+                              && getRequiredSetValue(set, exercise.trackingType) === undefined
+                            )
+                          }
+                          onChange={(event) => updateSet(
+                            exerciseIndex,
+                            setIndex,
+                            'completed',
+                            event.target.checked
+                          )}
+                        />
+                        Done
+                      </label>
+                      <span className="w-12 pb-2 text-xs text-[var(--color-muted)]">Set {setIndex + 1}</span>
+                      {previousSetsByExercise.get(exercise.exerciseName.toLowerCase())?.[setIndex] && (
+                        <span className="pb-2 text-xs text-[var(--color-muted)]">
+                          Previous: {formatPreviousSet(
+                            previousSetsByExercise.get(exercise.exerciseName.toLowerCase())[setIndex],
+                            exercise.trackingType,
+                            selectedWeightUnit
+                          )}
+                        </span>
+                      )}
+                      {exercise.trackingType === 'duration' ? (
+                        <Input
+                          label="Seconds"
+                          type="number"
+                          min="1"
+                          value={set.durationSeconds ?? ''}
+                          onChange={(event) => updateSet(
+                            exerciseIndex,
+                            setIndex,
+                            'durationSeconds',
+                            event.target.value
+                          )}
+                        />
+                      ) : exercise.trackingType === 'distance' ? (
+                        <Input
+                          label="Distance (m)"
+                          type="number"
+                          min="1"
+                          step="1"
+                          value={set.distanceMeters ?? ''}
+                          onChange={(event) => updateSet(
+                            exerciseIndex,
+                            setIndex,
+                            'distanceMeters',
+                            event.target.value
+                          )}
+                        />
+                      ) : (
+                        <>
+                          {set.targetMinReps !== undefined && (
+                            <span className="mb-1 rounded-lg border border-[var(--color-line)] px-3 py-2 text-xs text-[var(--color-muted)]">
+                              Target {set.targetMinReps}-{set.targetMaxReps}
+                            </span>
+                          )}
+                          <Input
+                            label="Reps"
+                            type="number"
+                            min="1"
+                            value={set.reps ?? ''}
+                            onChange={(event) => updateSet(
+                              exerciseIndex,
+                              setIndex,
+                              'reps',
+                              event.target.value
+                            )}
+                          />
+                          <Input
+                            label={`Weight (${selectedWeightUnit})`}
+                            type="number"
+                            min="0"
+                            step="0.5"
+                            value={set.weightKg === undefined
+                              ? ''
+                              : selectedWeightUnit === 'lbs'
+                                ? Number((set.weightKg * LBS_PER_KG).toFixed(2))
+                                : set.weightKg}
+                            onChange={(event) => updateSet(
+                              exerciseIndex,
+                              setIndex,
+                              'weightKg',
+                              event.target.value === ''
+                                ? ''
+                                : selectedWeightUnit === 'lbs'
+                                  ? Number(event.target.value) / LBS_PER_KG
+                                  : event.target.value
+                            )}
+                          />
+                        </>
+                      )}
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        aria-label={`Remove set ${setIndex + 1} from ${exercise.exerciseName}`}
+                        disabled={Boolean(working)}
+                        onClick={() => removeSet(exerciseIndex, setIndex)}
+                      >
+                        Remove set
+                      </Button>
+                    </div>
+                  ))}
+                </div>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  disabled={Boolean(working) || exercise.sets.length >= 100}
+                  onClick={() => addSet(exerciseIndex)}
+                >
+                  Add set
+                </Button>
+              </Card>
+            ))}
+          </div>
+          <div className="flex flex-wrap items-end gap-2">
+            <div className="min-w-[220px] flex-1">
+              <Input
+                label="Search exercises"
+                value={exerciseSearch}
+                onChange={(event) => setExerciseSearch(event.target.value)}
+                placeholder="Search the exercise library"
+              />
+            </div>
+            <Input
+              as="select"
+              label="Muscle group"
+              value={muscleGroupFilter}
+              onChange={(event) => setMuscleGroupFilter(event.target.value)}
+            >
+              <option value="all">All groups</option>
+              {['chest', 'back', 'legs', 'shoulders', 'arms', 'core', 'cardio', 'full_body'].map((group) => (
+                <option key={group} value={group}>{group.replace('_', ' ')}</option>
+              ))}
+            </Input>
+            <Input
+              as="select"
+              label="Equipment"
+              value={equipmentFilter}
+              onChange={(event) => setEquipmentFilter(event.target.value)}
+            >
+              <option value="all">All equipment</option>
+              {['barbell', 'dumbbell', 'kettlebell', 'bodyweight', 'machine', 'resistance_band', 'none'].map((equipment) => (
+                <option key={equipment} value={equipment}>{equipment.replace('_', ' ')}</option>
+              ))}
+            </Input>
+            <div className="min-w-[220px] flex-1">
+              <Input
+                as="select"
+                label="Add an exercise"
+                value={selectedExerciseId}
+                onChange={(event) => setSelectedExerciseId(event.target.value)}
+                disabled={exercisesQuery.isPending || Boolean(exercisesQuery.error)}
+              >
+                <option value="">Choose from exercise library</option>
+                {visibleExercises.map((exercise) => (
+                  <option key={exercise._id} value={exercise._id}>{exercise.name}</option>
+                ))}
+              </Input>
+            </div>
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={!selectedExerciseId || Boolean(working)}
+              onClick={addExercise}
+            >
+              Add exercise
+            </Button>
+          </div>
+          {exercisesQuery.error && (
+            <p role="alert" className="text-sm text-[var(--color-danger)]">
+              {getApiErrorMessage(exercisesQuery.error, 'Could not load the exercise library.')}
+              <button type="button" className="ml-2 underline" onClick={() => exercisesQuery.refetch()}>
+                Try again
+              </button>
+            </p>
+          )}
+          <Input
+            label="Session notes (optional)"
+            value={draft.session.notes || ''}
+            onChange={(event) => editSession((session) => ({ ...session, notes: event.target.value }))}
+            placeholder="Add a note about this workout"
+          />
+          <p className="text-xs text-[var(--color-muted)]">
+            {completedSetCount} completed {completedSetCount === 1 ? 'set' : 'sets'}
+            {incompleteSetCount ? ` · ${incompleteSetCount} unfinished` : ''}
+          </p>
+          {restRemaining > 0 && (
+            <div className="space-y-2 rounded-lg border border-[var(--color-line)] p-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                <span className="text-[var(--color-muted)]">Rest · {restRemaining}s</span>
+                <div className="flex items-center gap-2">
+                  <label htmlFor="workout-rest-duration" className="text-xs text-[var(--color-muted)]">
+                    Timer
+                  </label>
+                  <select
+                    id="workout-rest-duration"
+                    className="rounded-md border border-[var(--color-line)] bg-[var(--color-surface)] px-2 py-1 text-[var(--color-text)]"
+                    value={restDuration}
+                    onChange={(event) => setRestDuration(Number(event.target.value))}
+                  >
+                    <option value={60}>60 sec</option>
+                    <option value={90}>90 sec</option>
+                    <option value={120}>120 sec</option>
+                  </select>
+                  <Button type="button" size="sm" variant="ghost" onClick={() => setRestRemaining(0)}>
+                    Skip rest
+                  </Button>
+                </div>
+              </div>
+              <div
+                role="progressbar"
+                aria-label="Rest timer"
+                aria-valuemin={0}
+                aria-valuemax={restDuration}
+                aria-valuenow={restRemaining}
+                className="h-1 overflow-hidden rounded bg-[var(--color-surface-2)]"
+              >
+                <div
+                  className="h-full origin-left bg-[var(--color-accent)] transition-transform duration-1000"
+                  style={{ transform: `scaleX(${restRemaining / restDuration})` }}
+                />
+              </div>
+            </div>
+          )}
+          <div className="sticky bottom-2 z-10 rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)]/95 p-3 shadow-lg backdrop-blur">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <p className="text-sm text-[var(--color-muted)]">
+                Elapsed {Math.floor(elapsedSeconds / 60)}:{String(elapsedSeconds % 60).padStart(2, '0')}
+              </p>
+              <ProgressButton
+                type="button"
+                variant="primary"
+                pending={working === 'finishing'}
+                result={finishButtonResult}
+                disabled={
+                  !completedSetCount
+                  || !isOnline
+                  || Boolean(working)
+                  || syncStatus === 'conflict'
+                }
+                onClick={openFinishDialog}
+              >
+                Finish workout
+              </ProgressButton>
+            </div>
+            {!completedSetCount && (
+              <p className="mt-1 text-xs text-[var(--color-muted)]">
+                Complete at least one set to finish.
+              </p>
+            )}
+          </div>
+          <div className="flex flex-wrap gap-2 border-t border-[var(--color-line)] pt-3">
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={!isOnline || Boolean(working) || syncStatus === 'conflict'}
+              onClick={() => {
+                setSkipReason('');
+                setSkipDialogMode('active');
+              }}
+            >
+              Skip workout
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              disabled={!isOnline || Boolean(working) || syncStatus === 'conflict'}
+              onClick={() => setDiscardDialogOpen(true)}
+            >
+              Discard draft
+            </Button>
+          </div>
+        </Card>
+      ) : (
+        <>
+          {activeSessionQuery.error && (
+            <p role="alert" className="text-sm text-[var(--color-danger)]">
+              {getApiErrorMessage(activeSessionQuery.error, 'Could not check for an active workout.')}
+              <button type="button" className="ml-2 underline" onClick={() => activeSessionQuery.refetch()}>
+                Try again
+              </button>
+            </p>
+          )}
+          <Card className="space-y-3 p-4">
+            <h2 className="font-semibold text-white">Start a workout</h2>
+            {isTodaySkipped && (
+              <p className="text-sm text-[var(--color-muted)]">
+                Today’s workout is marked as skipped. You can start again tomorrow.
+              </p>
+            )}
+            {!activeSplit && (
+              <p className="text-sm text-[var(--color-muted)]">
+                No active plan is needed to start an empty workout.
+              </p>
+            )}
+            <div className="flex flex-wrap gap-2">
+              {activeSplit && activeSplitDay && !activeSplitDay.isRest && (
+                <Button
+                  type="button"
+                  variant="primary"
+                  disabled={
+                    !isOnline && Boolean(localDraftsQuery.error)
+                    || isTodaySkipped
+                    || Boolean(working)
+                    || activeSessionQuery.isPending
+                    || localDraftsQuery.isPending
+                  }
+                  onClick={() => beginSession('plan')}
+                >
+                  {working === 'starting' ? 'Starting…' : `Start ${activeSplitDay.title || 'today’s plan'}`}
+                </Button>
+              )}
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={
+                  !isOnline && Boolean(localDraftsQuery.error)
+                  || isTodaySkipped
+                  || Boolean(working)
+                  || activeSessionQuery.isPending
+                  || localDraftsQuery.isPending
+                }
+                onClick={() => beginSession('empty')}
+              >
+                Start empty workout
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                disabled={
+                  !isOnline
+                  || isTodaySkipped
+                  || Boolean(working)
+                  || activeSessionQuery.isPending
+                  || localDraftsQuery.isPending
+                }
+                onClick={() => {
+                  setSkipReason('');
+                  setSkipDialogMode('today');
+                }}
+              >
+                Skip today
+              </Button>
+              {latestCompletedSession && (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  disabled={
+                    !isOnline
+                    || isTodaySkipped
+                    || Boolean(working)
+                    || activeSessionQuery.isPending
+                    || localDraftsQuery.isPending
+                  }
+                  onClick={() => beginSession('repeat_last', latestCompletedSession.sessionId)}
+                >
+                  Repeat last workout
+                </Button>
+              )}
+            </div>
+            {activeSplitDay?.isRest && (
+              <p className="text-xs text-[var(--color-muted)]">
+                Today is a recovery day on {activeSplit.name}. You can still start an empty workout.
+              </p>
+            )}
+            {exercisesQuery.isPending && (
+              <p className="text-xs text-[var(--color-muted)]">Loading the exercise library…</p>
+            )}
+            {sessionsQuery.error && (
+              <p role="alert" className="text-xs text-[var(--color-danger)]">
+                Could not load recent workouts, so Repeat last is unavailable.
+              </p>
+            )}
+          </Card>
+        </>
+      )}
+
+      {finishDialogOpen && draft && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 p-4">
+          <div
+            ref={finishDialogRef}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="finish-session-title"
+            tabIndex={-1}
+            className="max-h-[calc(100dvh-2rem)] w-full max-w-md overflow-y-auto rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] p-4 shadow-2xl sm:p-6"
+          >
+            <h2 id="finish-session-title" className="text-lg font-semibold text-white">Finish this workout?</h2>
+            <p className="mt-2 text-sm text-[var(--color-muted)]">
+              {incompleteSetCount
+                ? `${incompleteSetCount} unfinished sets remain. Choose what to do with them.`
+                : 'Your completed sets will be saved and XP will be awarded.'}
+            </p>
+            <div className="mt-6 flex flex-wrap justify-end gap-2">
+              <Button type="button" variant="secondary" onClick={() => setFinishDialogOpen(false)}>
+                Keep editing
+              </Button>
+              {incompleteSetCount > 0 && (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  disabled={!canMarkAllFilledSetsComplete(draft.session) || Boolean(working)}
+                  onClick={() => finishSession('mark_done')}
+                >
+                  Mark filled sets done
+                </Button>
+              )}
+              <Button
+                type="button"
+                variant="primary"
+                disabled={Boolean(working)}
+                onClick={() => finishSession('remove')}
+              >
+                {incompleteSetCount ? 'Remove unfinished and finish' : 'Finish'}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {completionSummary && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 p-4">
+          <div
+            ref={summaryDialogRef}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="workout-summary-title"
+            tabIndex={-1}
+            className="max-h-[calc(100dvh-2rem)] w-full max-w-md overflow-y-auto rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] p-4 shadow-2xl sm:p-6"
+          >
+            <h2 id="workout-summary-title" className="text-lg font-semibold text-white">
+              Workout saved
+            </h2>
+            <dl className="mt-4 grid grid-cols-2 gap-3 text-sm">
+              <div>
+                <dt className="text-[var(--color-muted)]">Duration</dt>
+                <dd className="mt-1 text-white">{completionSummary.durationMinutes} min</dd>
+              </div>
+              <div>
+                <dt className="text-[var(--color-muted)]">Exercises</dt>
+                <dd className="mt-1 text-white">{completionSummary.exerciseCount}</dd>
+              </div>
+              <div>
+                <dt className="text-[var(--color-muted)]">Completed sets</dt>
+                <dd className="mt-1 text-white">{completionSummary.setCount}</dd>
+              </div>
+              <div>
+                <dt className="text-[var(--color-muted)]">Weighted volume</dt>
+                <dd className="mt-1 text-white">
+                  {Number((
+                    selectedWeightUnit === 'lbs'
+                      ? completionSummary.volumeKg * LBS_PER_KG
+                      : completionSummary.volumeKg
+                  ).toFixed(1))} {selectedWeightUnit}
+                </dd>
+              </div>
+            </dl>
+            {completionSummary.xpAwarded > 0 && (
+              <p className="mt-4 text-sm text-[var(--color-muted)]">
+                {completionSummary.xpAwarded} XP awarded.
+              </p>
+            )}
+            <p className="mt-4 text-xs text-[var(--color-muted)]">
+              Personal records are not included because the finish response does not return them.
+            </p>
+            <div className="mt-6 flex justify-end">
+              <Button type="button" variant="primary" onClick={() => setCompletionSummary(null)}>
+                Done
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {skipDialogMode && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 p-4">
+          <div
+            ref={skipDialogRef}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="skip-session-title"
+            tabIndex={-1}
+            className="max-h-[calc(100dvh-2rem)] w-full max-w-md overflow-y-auto rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] p-4 shadow-2xl sm:p-6"
+          >
+            <h2 id="skip-session-title" className="text-lg font-semibold text-white">
+              {skipDialogMode === 'today' ? 'Skip today?' : 'Skip this workout?'}
+            </h2>
+            <p className="mt-2 text-sm text-[var(--color-muted)]">
+              Your saved entries stay in history. A skipped workout is not completed and does not award XP.
+            </p>
+            <fieldset className="mt-4">
+              <legend className="mb-2 text-sm text-[var(--color-muted)]">Reason (optional)</legend>
+              <div className="flex flex-wrap gap-2">
+                {[
+                  ['', 'No reason'],
+                  ['rest_day', 'Rest day'],
+                  ['sick', 'Sick'],
+                  ['busy', 'Busy'],
+                  ['injury', 'Injury'],
+                  ['other', 'Other'],
+                ].map(([value, label]) => (
+                  <button
+                    key={value}
+                    type="button"
+                    aria-pressed={skipReason === value}
+                    className={`rounded-full border px-3 py-1.5 text-sm ${
+                      skipReason === value
+                        ? 'border-[var(--color-accent)] text-[var(--color-text)]'
+                        : 'border-[var(--color-line)] text-[var(--color-muted)]'
+                    }`}
+                    onClick={() => setSkipReason(value)}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </fieldset>
+            <div className="mt-6 flex flex-wrap justify-end gap-3">
+              <Button type="button" variant="secondary" onClick={cancelSkip}>
+                Keep logging
+              </Button>
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={Boolean(working)}
+                onClick={confirmSkip}
+              >
+                {working.startsWith('skipping') ? 'Saving…' : 'Skip workout'}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+      {discardDialogOpen && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 p-4">
+          <div
+            ref={discardDialogRef}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="discard-session-title"
+            tabIndex={-1}
+            className="max-h-[calc(100dvh-2rem)] w-full max-w-md overflow-y-auto rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] p-4 shadow-2xl sm:p-6"
+          >
+            <h2 id="discard-session-title" className="text-lg font-semibold text-white">
+              Discard this workout draft?
+            </h2>
+            <p className="mt-2 text-sm text-[var(--color-muted)]">
+              This removes the in-progress workout and its unsaved entries.
+            </p>
+            <div className="mt-6 flex flex-wrap justify-end gap-3">
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={working === 'discarding'}
+                onClick={() => setDiscardDialogOpen(false)}
+              >
+                Keep workout
+              </Button>
+              <HoldButton
+                onConfirm={discardSession}
+                label="Hold to discard"
+                ariaLabel="Press and hold to discard this workout"
+                disabled={Boolean(working)}
+              />
+            </div>
+          </div>
+        </div>
+      )}
+      <ConfirmModal
+        isOpen={Boolean(skipTarget)}
+        title="Skip this exercise?"
+        message={`${skipTarget?.exerciseName || 'This exercise'} will be marked as skipped. Your saved sets in this workout stay together.`}
+        confirmText="Skip exercise"
+        onConfirm={skipExercise}
+        onCancel={() => setSkipTarget(null)}
+        loading={working === 'skipping-exercise'}
+      />
+    </section>
+  );
+}

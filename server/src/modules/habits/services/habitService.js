@@ -109,7 +109,7 @@ export const updateHabit = async (userId, habitId, data) => {
   const habit = await Habit.findOneAndUpdate(
     { userId, _id: habitId },
     withoutUserId(data),
-    { new: true, runValidators: true }
+    { returnDocument: 'after', runValidators: true }
   );
   if (!habit) {
     throw new ApiError(404, 'Habit not found');

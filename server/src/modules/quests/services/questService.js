@@ -184,7 +184,7 @@ export const completeQuest = async (userId, questKey) => {
   const completedQuest = await Quest.findOneAndUpdate(
     { _id: quest._id, userId, completed: false, expiresAt: { $gt: now } },
     { $set: { completed: true, completedAt: now } },
-    { new: true, runValidators: true }
+    { returnDocument: 'after', runValidators: true }
   );
   if (!completedQuest) throw new ApiError(409, 'Quest has already been completed');
 

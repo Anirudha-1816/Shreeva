@@ -1,82 +1,85 @@
-import React from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { leaderboardApi } from '../../api';
 import { getApiErrorMessage } from '../../api/response';
-import { Card } from '../../Components/Card';
-import { EmptyState } from '../../Components/EmptyState';
+import { CountFooter, NotionTable, TableHeader } from '../../Components/Notion';
 
 export default function LeaderboardPage() {
-  const { data: leaderboard = [], isPending, error, refetch } = useQuery({
+  const leaderboardQuery = useQuery({
     queryKey: ['leaderboard'],
     queryFn: ({ signal }) => leaderboardApi.getLeaderboard({}, { signal }),
   });
-
-  const {
-    data: userRanking,
-    error: userRankingError,
-    refetch: refetchUserRanking,
-  } = useQuery({
+  const rankingQuery = useQuery({
     queryKey: ['leaderboard', 'user-ranking'],
     queryFn: ({ signal }) => leaderboardApi.getUserRanking(undefined, { signal }),
   });
 
-  if (isPending) return <div className="flex justify-center py-20"><div className="w-8 h-8 border-2 border-[var(--color-accent)] border-t-transparent rounded-full animate-spin" /></div>;
-  if (error) return <div className="text-center py-8 text-[var(--color-danger)]">{getApiErrorMessage(error, 'Could not load the leaderboard.')} <button className="underline" onClick={() => refetch()}>Retry</button></div>;
+  if (leaderboardQuery.isPending) return <div className="flex min-h-[50vh] items-center justify-center"><div className="h-8 w-8 animate-spin rounded-full border-2 border-[var(--color-accent)] border-t-transparent" /></div>;
+  if (leaderboardQuery.error) return <div className="py-8 text-center text-sm text-[var(--color-danger)]">{getApiErrorMessage(leaderboardQuery.error, 'Could not load the leaderboard.')}</div>;
 
+  const leaderboard = leaderboardQuery.data || [];
+  const userRanking = rankingQuery.data;
   return (
     <div className="space-y-6">
       <header>
-        <h1 className="text-2xl font-bold font-display text-white">Leaderboard</h1>
-        <p className="text-[var(--color-muted)] text-sm mt-1">See how you rank against the community</p>
+        <h1 className="text-2xl font-semibold text-[var(--color-text)]">Leaderboard</h1>
+        <p className="mt-1 text-sm text-[var(--color-muted)]">See how you rank against the community</p>
       </header>
 
-      {userRankingError && (
-        <p role="alert" className="text-sm text-[var(--color-danger)]">
-          {getApiErrorMessage(userRankingError, 'Could not load your rank.')} <button className="underline" onClick={() => refetchUserRanking()}>Retry</button>
-        </p>
-      )}
-
-      {userRanking && userRanking.rank && (
-        <Card className="p-4 border-[var(--color-accent)]">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-4">
-              <div className="w-10 h-10 rounded-full bg-[var(--color-accent)] text-black flex items-center justify-center font-bold text-lg">#{userRanking.rank}</div>
-              <div>
-                <p className="font-bold text-white">Your Current Rank</p>
-                <p className="text-xs text-[var(--color-muted)]">Level {userRanking.level} • {userRanking.xp} XP</p>
-              </div>
-            </div>
-            <div className="text-[var(--color-accent)] font-display text-xl">TOP {Math.round((userRanking.rank / (leaderboard.length || 1)) * 100)}%</div>
+      {rankingQuery.error && <p role="alert" className="text-sm text-[var(--color-danger)]">{getApiErrorMessage(rankingQuery.error, 'Could not load your rank.')}</p>}
+      {userRanking?.rank && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-popover)] border border-[var(--color-accent)]/40 p-4">
+          <div className="min-w-0">
+            <p className="text-sm font-semibold text-[var(--color-text)]">Your rank #{userRanking.rank}</p>
+            <p className="mt-1 text-xs text-[var(--color-muted)]">Level {userRanking.level} · {userRanking.xp} XP</p>
           </div>
-        </Card>
+          <span className="shrink-0 text-sm text-[var(--color-accent)]">Top {Math.round((userRanking.rank / (leaderboard.length || 1)) * 100)}%</span>
+        </div>
       )}
 
-      <Card className="p-0 overflow-hidden">
-        <table className="w-full text-left">
-          <thead>
-            <tr className="bg-[var(--color-surface-2)] text-xs text-[var(--color-muted)] uppercase">
-              <th className="px-4 py-3">Rank</th>
-              <th className="px-4 py-3">User</th>
-              <th className="px-4 py-3 text-right">Level</th>
-              <th className="px-4 py-3 text-right">Total XP</th>
-            </tr>
-          </thead>
-          <tbody className="text-sm">
-            {leaderboard.length === 0 ? (
-              <tr><td colSpan="4" className="px-4 py-10 text-center text-[var(--color-muted)]">Join the leaderboard in settings to see rankings</td></tr>
-            ) : (
-              leaderboard.map((entry) => (
-                <tr key={entry.rank} className="border-t border-[var(--color-line)] hover:bg-white/5 transition-colors">
-                  <td className="px-4 py-3 font-display text-lg">{entry.rank === 1 ? '🥇' : entry.rank === 2 ? '🥈' : entry.rank === 3 ? '🥉' : entry.rank}</td>
-                  <td className="px-4 py-3 font-medium text-white">{entry.displayName}</td>
-                  <td className="px-4 py-3 text-right text-[var(--color-accent)] font-bold">{entry.level}</td>
-                  <td className="px-4 py-3 text-right font-display">{entry.xp.toLocaleString()}</td>
-                </tr>
-              ))
-            )}
-          </tbody>
-        </table>
-      </Card>
+      {leaderboard.length === 0 ? (
+        <div className="rounded-[var(--radius-control)] border border-dashed border-[var(--color-line)] px-4 py-10 text-center text-sm text-[var(--color-muted)]">Join the leaderboard in settings to see rankings</div>
+      ) : (
+        <>
+          <ol className="space-y-2 sm:hidden">
+            {leaderboard.map((entry) => (
+              <li key={entry.rank} className="flex items-center justify-between gap-3 rounded-[var(--radius-control)] border border-[var(--color-line)] p-3">
+                <div className="flex min-w-0 items-center gap-3">
+                  <span className="w-8 shrink-0 text-sm font-semibold tabular-nums text-[var(--color-muted)]">#{entry.rank}</span>
+                  <div className="min-w-0">
+                    <p className="break-words text-sm font-medium text-[var(--color-text)]">{entry.displayName}</p>
+                    <p className="mt-1 text-xs text-[var(--color-accent)]">Level {entry.level}</p>
+                  </div>
+                </div>
+                <div className="shrink-0 text-right">
+                  <p className="text-xs text-[var(--color-muted)]">Total XP</p>
+                  <p className="text-sm font-medium tabular-nums text-[var(--color-text)]">{entry.xp.toLocaleString()}</p>
+                </div>
+              </li>
+            ))}
+          </ol>
+          <div className="hidden sm:block">
+            <NotionTable tableClassName="min-w-[600px]">
+              <TableHeader columns={[
+                { id: 'rank', label: 'Rank', className: 'w-20' },
+                { id: 'user', label: 'User', className: 'min-w-[220px]' },
+                { id: 'level', label: 'Level' },
+                { id: 'xp', label: 'Total XP' },
+              ]} />
+              <tbody>
+                {leaderboard.map((entry) => (
+                  <tr key={entry.rank} className="h-[46px] border-b border-[var(--color-line)] hover:bg-[var(--color-hover)]">
+                    <td className="px-3 py-2 text-sm font-medium text-[var(--color-text)]">{entry.rank}</td>
+                    <td className="px-3 py-2 text-sm font-medium text-[var(--color-text)]">{entry.displayName}</td>
+                    <td className="px-3 py-2 text-sm text-[var(--color-accent)]">{entry.level}</td>
+                    <td className="px-3 py-2 text-right text-sm tabular-nums text-[var(--color-text)]">{entry.xp.toLocaleString()}</td>
+                  </tr>
+                ))}
+              </tbody>
+              <CountFooter count={leaderboard.length} columnCount={4} />
+            </NotionTable>
+          </div>
+        </>
+      )}
     </div>
   );
 }
