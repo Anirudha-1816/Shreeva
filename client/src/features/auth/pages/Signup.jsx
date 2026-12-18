@@ -2,8 +2,8 @@ import React, { useState } from 'react';
 import { useAuth } from '../AuthContext';
 import { Link } from 'react-router-dom';
 
-import { Input } from '../../../Components/Input';
-import { Button } from '../../../Components/Button';
+import { Input } from '../../../Components/Input.jsx';
+import { Button } from '../../../Components/Button.jsx';
 
 export default function Signup() {
   const { signup } = useAuth();
