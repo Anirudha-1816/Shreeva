@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, useRef, useCallback } from 'react';
-import api from '../../api/axios';
+import api, { clearAuthSession, rememberAuthSession } from '../../api/axios';
 
 const AuthContext = createContext();
 
@@ -20,6 +20,7 @@ export function AuthProvider({ children }) {
     try {
       const res = await api.get('/auth/me');
       setUser(res.data.data);
+      rememberAuthSession();
     } catch (err) {
       setUser(null);
     } finally {
@@ -35,18 +36,21 @@ export function AuthProvider({ children }) {
   const login = async (email, password) => {
     const res = await api.post('/auth/login', { email, password });
     setUser(res.data.data.user);
+    rememberAuthSession();
     return res.data;
   };
 
   const signup = async (data) => {
     const res = await api.post('/auth/signup', data);
     setUser(res.data.data.user);
+    rememberAuthSession();
     return res.data;
   };
 
   const logout = async () => {
     await api.post('/auth/logout');
     setUser(null);
+    clearAuthSession();
     // Reset auth check flag so next login can re-verify
     hasCheckedAuth.current = false;
   };

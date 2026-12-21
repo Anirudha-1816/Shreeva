@@ -17,13 +17,36 @@ const api = axios.create({
 
 let refreshPromise;
 const rateLimitCooldowns = new Map();
+const AUTH_SESSION_KEY = 'shreeva.auth-session';
+
+export const rememberAuthSession = () => {
+  if (typeof window !== 'undefined') {
+    window.localStorage.setItem(AUTH_SESSION_KEY, '1');
+  }
+};
+
+export const clearAuthSession = () => {
+  if (typeof window !== 'undefined') {
+    window.localStorage.removeItem(AUTH_SESSION_KEY);
+  }
+};
+
+const hasAuthSession = () => (
+  typeof window !== 'undefined'
+  && window.localStorage.getItem(AUTH_SESSION_KEY) === '1'
+);
 
 const getRateLimitScope = (url = '') => {
-  const path = url.split('?')[0].replace(/^\/+/, '').replace(/^api\/v1\//, '');
+  const path = getApiPath(url);
   if (/^auth\/(login|signup|refresh|logout)(\/|$)/.test(path)) return 'auth-mutations';
   if (/^auth\/me(\/|$)/.test(path)) return 'auth-read';
   return 'api';
 };
+
+const getApiPath = (url = '') => url
+  .split('?')[0]
+  .replace(/^\/+/, '')
+  .replace(/^api\/v1\//, '');
 
 const getRetryAfterMs = (headers) => {
   const value = headers?.['retry-after'];
@@ -79,8 +102,18 @@ api.interceptors.response.use(
 
     const originalRequest = error.config;
     const requestUrl = originalRequest?.url || '';
-    const isAuthRequest = /^\/?auth\/(login|signup|refresh|logout)(\/|$)/.test(requestUrl);
-    if (error.response?.status === 401 && originalRequest && !originalRequest._retry && !isAuthRequest) {
+    const requestPath = getApiPath(requestUrl);
+    const isAuthRequest = /^auth\/(login|signup|refresh|logout)(\/|$)/.test(requestPath);
+    const canRefreshSession = [
+      'Authentication token missing',
+      'Invalid or expired access token',
+    ].includes(error.response?.data?.message) && hasAuthSession();
+    if (
+      canRefreshSession
+      && originalRequest
+      && !originalRequest._retry
+      && !isAuthRequest
+    ) {
       originalRequest._retry = true;
       try {
         if (!refreshPromise) {
@@ -91,6 +124,7 @@ api.interceptors.response.use(
         await refreshPromise;
         return api(originalRequest);
       } catch (refreshError) {
+        if (refreshError.response?.status === 401) clearAuthSession();
         return Promise.reject(refreshError);
       }
     }

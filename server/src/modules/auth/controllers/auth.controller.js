@@ -1,24 +1,28 @@
 import { asyncHandler } from '../../../utils/asyncHandler.js';
 import { signup as signupService, login as loginService, refreshTokens, logout as logoutService } from '../services/auth.service.js';
 
-const REFRESH_COOKIE_OPTIONS = {
+const isProduction = process.env.NODE_ENV === 'production';
+const COOKIE_OPTIONS = {
   httpOnly: true,
-  secure: process.env.NODE_ENV === 'production',
-  sameSite: 'strict',
+  secure: isProduction,
+  sameSite: isProduction ? 'none' : 'strict',
+};
+
+const REFRESH_COOKIE_OPTIONS = {
+  ...COOKIE_OPTIONS,
+  path: '/api/v1/auth',
   maxAge: 7 * 24 * 60 * 60 * 1000,
 };
 
 const ACCESS_COOKIE_OPTIONS = {
-  httpOnly: true,
-  secure: process.env.NODE_ENV === 'production',
-  sameSite: 'strict',
+  ...COOKIE_OPTIONS,
+  path: '/',
   maxAge: 15 * 60 * 1000,
 };
 
-const CLEAR_COOKIE_OPTIONS = {
-  httpOnly: true,
-  secure: process.env.NODE_ENV === 'production',
-  sameSite: 'strict',
+const clearAuthCookies = (res) => {
+  res.clearCookie('accessToken', { ...COOKIE_OPTIONS, path: '/' });
+  res.clearCookie('refreshToken', { ...COOKIE_OPTIONS, path: '/api/v1/auth' });
 };
 
 export const signup = asyncHandler(async (req, res) => {
@@ -44,9 +48,14 @@ export const login = asyncHandler(async (req, res) => {
 
 export const refresh = asyncHandler(async (req, res) => {
   const rawRefreshToken = req.cookies.refreshToken;
-  const { accessToken, refreshToken: newRefreshToken } = await refreshTokens(rawRefreshToken);
-  res.cookie('accessToken', accessToken, ACCESS_COOKIE_OPTIONS);
-  res.cookie('refreshToken', newRefreshToken, REFRESH_COOKIE_OPTIONS);
+  try {
+    const { accessToken, refreshToken: newRefreshToken } = await refreshTokens(rawRefreshToken);
+    res.cookie('accessToken', accessToken, ACCESS_COOKIE_OPTIONS);
+    res.cookie('refreshToken', newRefreshToken, REFRESH_COOKIE_OPTIONS);
+  } catch (error) {
+    if (error.statusCode === 401) clearAuthCookies(res);
+    throw error;
+  }
   res.status(200).json({
     success: true,
     data: { refreshed: true },
@@ -56,8 +65,7 @@ export const refresh = asyncHandler(async (req, res) => {
 export const logout = asyncHandler(async (req, res) => {
   const rawRefreshToken = req.cookies.refreshToken;
   await logoutService(rawRefreshToken);
-  res.clearCookie('accessToken', CLEAR_COOKIE_OPTIONS);
-  res.clearCookie('refreshToken', CLEAR_COOKIE_OPTIONS);
+  clearAuthCookies(res);
   res.status(200).json({
     success: true,
     message: 'Logged out successfully',

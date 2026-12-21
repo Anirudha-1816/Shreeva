@@ -72,6 +72,8 @@ CLIENT_URL=http://localhost:5173
 NODE_ENV=development
 ```
 
+For production, set the backend `CLIENT_URL` to the exact Vercel frontend origin (without a trailing slash) and `NODE_ENV=production`. Set Vercel's `VITE_API_URL` to the HTTPS Render backend origin if it differs from the default; the client adds `/api/v1`. Production auth cookies require HTTPS. The backend's single `CLIENT_URL` setting allows one frontend origin, so Vercel preview origins need to be configured separately before use.
+
 ## Running locally
 
 ```bash
