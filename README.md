@@ -30,6 +30,8 @@ Shreeva is a MERN Progressive Web App for tracking daily activities, personal go
 | Backend | Node.js, Express |
 | Database | MongoDB + Mongoose |
 | Auth | 15-minute JWT access tokens held in tab-scoped session storage and sent as Bearer authorization |
+| Appearance | Light/dark theme toggle in Settings; preference persists in the browser |
+| Finance | Indian rupees (INR) only |
 
 ## Prerequisites
 

@@ -39,7 +39,7 @@ export default function Signup() {
     <div className="min-h-screen flex items-center justify-center bg-[var(--color-ink)] px-4 py-8">
       <div className="w-full max-w-md">
         <div className="text-center mb-6">
-          <h1 className="text-3xl font-bold font-display text-white">Join Shreeva</h1>
+          <h1 className="text-3xl font-bold font-display text-[var(--color-text)]">Join Shreeva</h1>
           <p className="text-sm text-[var(--color-muted)] mt-1">Start your discipline journey</p>
         </div>
 
@@ -114,7 +114,7 @@ export default function Signup() {
 
         <div className="mt-6 text-center text-xs text-[var(--color-muted)]">
           Already have an account?{' '}
-          <Link to="/login" className="text-white hover:underline font-semibold">
+          <Link to="/login" className="text-[var(--color-accent)] hover:underline font-semibold">
             Sign In
           </Link>
         </div>

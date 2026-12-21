@@ -6,7 +6,7 @@ import { getSettings } from '../src/modules/settings/controllers/settings.contro
 test('settings controller passes the authenticated user ID and sends the API envelope', async () => {
   const originalFindOne = UserSettings.findOne;
   const userId = '507f1f77bcf86cd799439011';
-  const settings = { currency: 'USD', enabledModules: [] };
+  const settings = { units: 'metric', enabledModules: [] };
   let query;
   let timer;
   UserSettings.findOne = async (filter) => {

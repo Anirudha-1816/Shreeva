@@ -3,7 +3,7 @@ import { getApiErrorMessage } from './response';
 import { readAccessToken, writeAccessToken } from './accessTokenStorage';
 
 const API_BASE_URL = (
-  import.meta.env.VITE_API_URL || 'https://shreeva-2.onrender.com'
+  import.meta.env.VITE_API_URL || 'http://localhost:1816'
 )
   .replace(/\/+$/, '')
   .replace(/\/api\/v1$/, '') + '/api/v1';

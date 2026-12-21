@@ -4,8 +4,6 @@ import { HabitLog } from '../../habits/models/habitLog.model.js';
 import { Transaction } from '../../finance/models/transaction.model.js';
 import { SleepLog } from '../../sleep/models/sleep.model.js';
 import { getUserXp } from '../../gamification/services/xpService.js';
-import { User } from '../../auth/models/user.model.js';
-import { UserSettings } from '../../settings/models/userSettings.model.js';
 import { startOfUtcDay, startOfNextUtcDay } from '../../../utils/date.js';
 
 export const getSummary = async (userId) => {
@@ -19,11 +17,6 @@ export const getSummary = async (userId) => {
       { dueDate: { $exists: false } },
     ],
   };
-
-  const [user, settings] = await Promise.all([
-    User.findById(userId).select('currency'),
-    UserSettings.findOne({ userId }).select('currency'),
-  ]);
 
   const [
     taskCount,
@@ -59,7 +52,6 @@ export const getSummary = async (userId) => {
     tasks: { total: taskCount, completed: completedTaskCount },
     habits: { total: habitCount, completed: completedHabitCount },
     spentToday: expenseSummary[0]?.total || 0,
-    currency: settings?.currency || user?.currency || 'INR',
     latestSleep: latestSleep
       ? {
           duration: latestSleep.duration,

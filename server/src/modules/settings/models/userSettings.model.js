@@ -7,7 +7,6 @@ const userSettingsSchema = new mongoose.Schema(
       moduleKey: { type: String, required: true }, // e.g., 'tasks', 'fitness', 'finance'
       enabled: { type: Boolean, default: true },
     }],
-    currency: { type: String, default: 'INR' },
     units: { type: String, enum: ['metric', 'imperial'], default: 'metric' },
     timezone: { type: String, default: 'UTC' },
     reminderTimes: {

@@ -10,7 +10,6 @@ const userSchema = new mongoose.Schema(
     role: { type: String, enum: ['user', 'admin'], default: 'user' },
     leaderboardOptIn: { type: Boolean, default: false },
     displayName: { type: String, trim: true },
-    currency: { type: String, default: 'INR' },
     units: { type: String, enum: ['metric', 'imperial'], default: 'metric' },
     timezone: { type: String, default: 'UTC' },
   },

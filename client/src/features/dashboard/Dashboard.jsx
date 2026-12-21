@@ -178,7 +178,7 @@ export default function Dashboard() {
           <div className="text-2xl font-semibold text-white">
             <AnimatedNumber
               value={data.spentToday}
-              format={(amount) => formatCurrency(amount, data.currency)}
+              format={formatCurrency}
               reduceMotion={prefersReducedMotion}
             />
           </div>

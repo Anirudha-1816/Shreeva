@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useQuery, useQueries, useMutation, useQueryClient } from '@tanstack/react-query';
-import { financeApi, settingsApi } from '../../api';
+import { financeApi } from '../../api';
 import { getApiErrorMessage } from '../../api/response';
 import { Card } from '../../Components/Card';
 import { Input } from '../../Components/Input';
@@ -40,16 +40,6 @@ export default function FinancePage() {
   const { data: monthlySummary, isPending: summaryPending, error: summaryError, refetch: refetchSummary } = useQuery({
     queryKey: ['monthly-summary'],
     queryFn: ({ signal }) => financeApi.getMonthlySummary({}, { signal }),
-  });
-
-  const {
-    data: settings = { currency: 'INR' },
-    isPending: settingsPending,
-    error: settingsError,
-    refetch: refetchSettings,
-  } = useQuery({
-    queryKey: ['settings'],
-    queryFn: ({ signal }) => settingsApi.getSettings({ signal }),
   });
 
   const budgetStatusQueries = useQueries({
@@ -132,7 +122,6 @@ export default function FinancePage() {
       {budgetsError && <p role="alert" className="text-sm text-[var(--color-danger)]">{getApiErrorMessage(budgetsError, 'Could not load budgets.')} <button className="underline" onClick={() => refetchBudgets()}>Retry</button></p>}
       {savingsError && <p role="alert" className="text-sm text-[var(--color-danger)]">{getApiErrorMessage(savingsError, 'Could not load savings goals.')} <button className="underline" onClick={() => refetchSavings()}>Retry</button></p>}
       {summaryError && <p role="alert" className="text-sm text-[var(--color-danger)]">{getApiErrorMessage(summaryError, 'Could not load the monthly summary.')} <button className="underline" onClick={() => refetchSummary()}>Retry</button></p>}
-      {settingsError && <p role="alert" className="text-sm text-[var(--color-danger)]">{getApiErrorMessage(settingsError, 'Could not load currency settings.')} <button className="underline" onClick={() => refetchSettings()}>Retry</button></p>}
       {[createTxMutation.error, createCatMutation.error, createBudgetMutation.error, createSavingsMutation.error, addSavingsMutation.error].some(Boolean) && (
         <p role="alert" className="text-sm text-[var(--color-danger)]">
           {[createTxMutation.error, createCatMutation.error, createBudgetMutation.error, createSavingsMutation.error, addSavingsMutation.error].find(Boolean).response?.data?.message || 'Could not save finance data'}
@@ -143,15 +132,15 @@ export default function FinancePage() {
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         <Card className="p-4">
           <div className="text-xs text-[var(--color-muted)]">Income</div>
-          <div className="min-w-0 break-words text-xl font-bold font-display text-[var(--color-success)] sm:text-2xl">{summaryPending || settingsPending ? '…' : summaryError || settingsError ? '—' : formatCurrency(totalIncome, settings.currency)}</div>
+          <div className="min-w-0 break-words text-xl font-bold font-display text-[var(--color-success)] sm:text-2xl">{summaryPending ? '…' : summaryError ? '—' : formatCurrency(totalIncome)}</div>
         </Card>
         <Card className="p-4">
           <div className="text-xs text-[var(--color-muted)]">Expenses</div>
-          <div className="min-w-0 break-words text-xl font-bold font-display text-[var(--color-danger)] sm:text-2xl">{summaryPending || settingsPending ? '…' : summaryError || settingsError ? '—' : formatCurrency(totalExpense, settings.currency)}</div>
+          <div className="min-w-0 break-words text-xl font-bold font-display text-[var(--color-danger)] sm:text-2xl">{summaryPending ? '…' : summaryError ? '—' : formatCurrency(totalExpense)}</div>
         </Card>
         <Card className="p-4">
           <div className="text-xs text-[var(--color-muted)]">Balance</div>
-          <div className="min-w-0 break-words text-xl font-bold font-display text-white sm:text-2xl">{summaryPending || settingsPending ? '…' : summaryError || settingsError ? '—' : formatCurrency(totalIncome - totalExpense, settings.currency)}</div>
+          <div className="min-w-0 break-words text-xl font-bold font-display text-white sm:text-2xl">{summaryPending ? '…' : summaryError ? '—' : formatCurrency(totalIncome - totalExpense)}</div>
         </Card>
         <Card className="p-4">
           <div className="text-xs text-[var(--color-muted)]">Savings Rate</div>
@@ -187,7 +176,7 @@ export default function FinancePage() {
                 <option value="expense">Expense</option>
                 <option value="income">Income</option>
               </select>
-              <Input label="Amount" type="number" step="0.01" value={newTransaction.amount} onChange={(e) => setNewTransaction({...newTransaction, amount: e.target.value})} placeholder="0.00" required />
+              <Input label="Amount (₹)" type="number" step="0.01" value={newTransaction.amount} onChange={(e) => setNewTransaction({...newTransaction, amount: e.target.value})} placeholder="0.00" required />
               <Input label="Category" value={newTransaction.category} onChange={(e) => setNewTransaction({...newTransaction, category: e.target.value})} as="select">
                 {(newTransaction.type === 'expense' ? expenseCategories : incomeCategories).map(c => <option key={c._id} value={c._id}>{c.icon} {c.name}</option>)}
               </Input>
@@ -215,7 +204,7 @@ export default function FinancePage() {
                     </div>
                     <div className="shrink-0 text-right">
                       <p className={`font-bold ${tx.type === 'income' ? 'text-[var(--color-success)]' : 'text-[var(--color-danger)]'}`}>
-                        {tx.type === 'income' ? '+' : '-'}{formatCurrency(tx.amount, settings.currency)}
+                        {tx.type === 'income' ? '+' : '-'}{formatCurrency(tx.amount)}
                       </p>
                       <p className="text-xs text-[var(--color-muted)]">{new Date(tx.date).toLocaleDateString()}</p>
                     </div>
@@ -279,7 +268,7 @@ export default function FinancePage() {
               <Input label="Category" as="select" value={newBudget.categoryId} onChange={(e) => setNewBudget({...newBudget, categoryId: e.target.value})} required>
                 {expenseCategories.map(c => <option key={c._id} value={c._id}>{c.icon} {c.name}</option>)}
               </Input>
-              <Input label="Amount" type="number" step="0.01" value={newBudget.amount} onChange={(e) => setNewBudget({...newBudget, amount: e.target.value})} placeholder="0.00" required />
+              <Input label="Amount (₹)" type="number" step="0.01" value={newBudget.amount} onChange={(e) => setNewBudget({...newBudget, amount: e.target.value})} placeholder="0.00" required />
               <select value={newBudget.period} onChange={(e) => setNewBudget({...newBudget, period: e.target.value})} className="min-h-11 w-full rounded-lg border border-[var(--color-line)] bg-[var(--color-surface-2)] px-3 py-2 text-base text-white focus:outline-none focus:border-white sm:text-sm">
                 <option value="weekly">Weekly</option>
                 <option value="monthly">Monthly</option>
@@ -319,8 +308,8 @@ export default function FinancePage() {
                       <ProgressBar value={status?.spent || 0} max={budget.amount} color={pct >= 100 ? 'var(--color-danger)' : pct >= 80 ? 'var(--color-accent)' : 'var(--color-success)'} height="h-2" />
                     )}
                     <div className="mt-1 flex flex-col gap-1 text-xs text-[var(--color-muted)] sm:flex-row sm:justify-between">
-                      <span>Spent: {statusQuery?.isPending || statusQuery?.error ? '—' : formatCurrency(status?.spent || 0, settings.currency)}</span>
-                      <span>Limit: {formatCurrency(budget.amount, settings.currency)}</span>
+                      <span>Spent: {statusQuery?.isPending || statusQuery?.error ? '—' : formatCurrency(status?.spent || 0)}</span>
+                      <span>Limit: {formatCurrency(budget.amount)}</span>
                     </div>
                   </Card>
                 );
@@ -336,8 +325,8 @@ export default function FinancePage() {
           <Card className="p-4">
             <form onSubmit={(e) => { e.preventDefault(); if (newSavings.name && newSavings.targetAmount) createSavingsMutation.mutate({ ...newSavings, targetAmount: parseFloat(newSavings.targetAmount) }); }} className="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-4">
               <Input label="Goal Name" value={newSavings.name} onChange={(e) => setNewSavings({...newSavings, name: e.target.value})} placeholder="Vacation Fund" required />
-              <Input label="Target Amount" type="number" step="0.01" value={newSavings.targetAmount} onChange={(e) => setNewSavings({...newSavings, targetAmount: e.target.value})} placeholder="0.00" required />
-              <Input label="Current Amount" type="number" step="0.01" value={newSavings.currentAmount} onChange={(e) => setNewSavings({...newSavings, currentAmount: parseFloat(e.target.value)})} placeholder="0.00" />
+              <Input label="Target Amount (₹)" type="number" step="0.01" value={newSavings.targetAmount} onChange={(e) => setNewSavings({...newSavings, targetAmount: e.target.value})} placeholder="0.00" required />
+              <Input label="Current Amount (₹)" type="number" step="0.01" value={newSavings.currentAmount} onChange={(e) => setNewSavings({...newSavings, currentAmount: parseFloat(e.target.value)})} placeholder="0.00" />
               <Button type="submit" disabled={createSavingsMutation.isPending} variant="primary">Create Goal</Button>
             </form>
           </Card>
@@ -354,13 +343,13 @@ export default function FinancePage() {
                   </div>
                   <ProgressBar value={goal.currentAmount} max={goal.targetAmount} color="var(--color-success)" height="h-3" />
                   <div className="mt-2 flex flex-col gap-1 text-xs text-[var(--color-muted)] sm:flex-row sm:justify-between">
-                    <span>Saved: {formatCurrency(goal.currentAmount, settings.currency)}</span>
-                    <span>Target: {formatCurrency(goal.targetAmount, settings.currency)}</span>
+                    <span>Saved: {formatCurrency(goal.currentAmount)}</span>
+                    <span>Target: {formatCurrency(goal.targetAmount)}</span>
                   </div>
                   {goal.isCompleted && <p className="mt-2 text-sm text-[var(--color-success)]">✅ Goal achieved!</p>}
                   {!goal.isCompleted && (
                     <form onSubmit={(e) => { e.preventDefault(); const amount = parseFloat(e.target[0].value); if (amount) addSavingsMutation.mutate({ goalId: goal._id, amount }); }} className="mt-3 flex gap-2">
-                      <input type="number" step="0.01" placeholder="Add amount" className="min-h-11 min-w-0 flex-1 rounded-lg border border-[var(--color-line)] bg-[var(--color-surface-2)] px-3 py-2 text-base text-white focus:outline-none focus:border-white sm:text-sm" />
+                      <input type="number" step="0.01" placeholder="Add amount (₹)" className="min-h-11 min-w-0 flex-1 rounded-lg border border-[var(--color-line)] bg-[var(--color-surface-2)] px-3 py-2 text-base text-white focus:outline-none focus:border-white sm:text-sm" />
                       <Button type="submit" variant="primary" size="sm">Add</Button>
                     </form>
                   )}

@@ -28,7 +28,7 @@ export default function Login() {
     <div className="min-h-screen flex items-center justify-center bg-[var(--color-ink)] px-4">
       <div className="w-full max-w-md">
         <div className="text-center mb-8">
-          <h1 className="text-3xl font-bold font-display text-white">Shreeva</h1>
+          <h1 className="text-3xl font-bold font-display text-[var(--color-text)]">Shreeva</h1>
           <p className="text-sm text-[var(--color-muted)] mt-1">Sign in to your account</p>
         </div>
 
@@ -62,7 +62,7 @@ export default function Login() {
 
         <div className="mt-6 text-center text-xs text-[var(--color-muted)]">
           Don't have an account?{' '}
-          <Link to="/signup" className="text-white hover:underline font-semibold">
+          <Link to="/signup" className="text-[var(--color-accent)] hover:underline font-semibold">
             Create Account
           </Link>
         </div>

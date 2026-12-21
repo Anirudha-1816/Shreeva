@@ -69,7 +69,7 @@ const USER_DATA_MODELS = {
 export const getSettings = async (userId) => {
   let settings = await UserSettings.findOne({ userId });
   if (!settings) {
-    const user = await User.findById(userId).select('currency units timezone');
+    const user = await User.findById(userId).select('units timezone');
     // Create default settings
     settings = await UserSettings.create({
       userId,
@@ -85,7 +85,6 @@ export const getSettings = async (userId) => {
         { moduleKey: 'notes', enabled: true },
         { moduleKey: 'goals', enabled: true },
       ],
-      currency: user?.currency || 'INR',
       units: user?.units || 'metric',
       timezone: user?.timezone || 'UTC',
       reminderTimes: {

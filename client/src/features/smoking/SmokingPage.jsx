@@ -1,10 +1,12 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { settingsApi, smokingApi } from '../../api';
+import { smokingApi } from '../../api';
 import { getApiErrorMessage } from '../../api/response';
 import { Button } from '../../Components/Button';
 import { ConfirmModal } from '../../Components/ConfirmModal';
+import { HoldButton } from '../../motion/HoldButton';
 import { ProgressButton } from '../../motion/ProgressButton';
+import { getDailyTargetStatus } from './dailyTargetStatus';
 import { formatCurrency } from '../../utils/formatCurrency';
 
 export default function SmokingPage() {
@@ -27,11 +29,6 @@ export default function SmokingPage() {
     queryFn: ({ signal }) => smokingApi.getStats({ signal }),
     enabled: Boolean(profileQuery.data),
   });
-  const settingsQuery = useQuery({
-    queryKey: ['settings'],
-    queryFn: ({ signal }) => settingsApi.getSettings({ signal }),
-  });
-
   const invalidate = () => queryClient.invalidateQueries({ queryKey: ['smoking'] });
   const initMutation = useMutation({
     mutationFn: (data) => smokingApi.initProfile(data.mode, data.options),
@@ -69,7 +66,6 @@ export default function SmokingPage() {
   }
 
   const profile = profileQuery.data;
-  const settings = settingsQuery.data || { currency: 'INR' };
   if (!profile) {
     return (
       <div className="mx-auto max-w-[800px] space-y-6">
@@ -105,7 +101,7 @@ export default function SmokingPage() {
           {[
             ['Baseline cigarettes per day', baseline, setBaseline],
             ['Daily target cigarettes', dailyTarget, setDailyTarget],
-            [`Pack price (${settings.currency})`, packPrice, setPackPrice],
+            ['Pack price (₹)', packPrice, setPackPrice],
             ['Cigarettes per pack', cigsPerPack, setCigsPerPack],
           ].map(([label, value, setter]) => (
             <label key={label} className="text-xs text-[var(--color-muted)]">
@@ -136,7 +132,14 @@ export default function SmokingPage() {
   const target = stats.profile?.dailyTarget || 0;
   const moneySaved = stats.moneySaved || 0;
   const streak = stats.streak || 0;
+  const targetStatus = getDailyTargetStatus(todayCount, target);
   const actionError = logCigaretteMutation.error || logCravingMutation.error || resetMutation.error;
+  const statCards = [
+    ['Today', `${todayCount} / ${target}`],
+    ['Smoke-free streak', `${streak} days`],
+    ['Money saved', formatCurrency(moneySaved)],
+    ['Status', targetStatus.exceeded ? 'Over target' : 'Within target'],
+  ];
 
   return (
     <div className="space-y-6">
@@ -151,12 +154,7 @@ export default function SmokingPage() {
       {actionError && <p role="alert" className="text-sm text-[var(--color-danger)]">{getApiErrorMessage(actionError, 'Could not update smoking data.')}</p>}
 
       <section className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        {[
-          ['Today', `${todayCount} / ${target}`],
-          ['Smoke-free streak', `${streak} days`],
-          ['Money saved', formatCurrency(moneySaved, settings.currency)],
-          ['Status', todayCount <= target ? 'Within target' : 'Over target'],
-        ].map(([label, value]) => (
+        {statCards.map(([label, value]) => (
           <div key={label} className="min-w-0 rounded-[var(--radius-control)] border border-[var(--color-line)] p-3 text-center sm:p-4">
             <div className="text-xs text-[var(--color-muted)]">{label}</div>
             <div className="mt-2 break-words text-lg font-semibold text-[var(--color-text)] sm:text-xl">{value}</div>
@@ -164,13 +162,33 @@ export default function SmokingPage() {
         ))}
       </section>
 
+      {(targetStatus.reached || targetStatus.exceeded) && (
+        <div
+          role={targetStatus.exceeded ? 'alert' : 'status'}
+          className="rounded-[var(--radius-control)] border border-[var(--color-line)] p-4"
+        >
+          <p className="font-semibold text-[var(--color-text)]">
+            {targetStatus.exceeded ? 'You’re over today’s target' : 'You’ve reached today’s target'}
+          </p>
+          <p className="mt-1 text-sm text-[var(--color-muted)]">
+            {targetStatus.exceeded
+              ? `You’ve logged ${todayCount} cigarettes against your target of ${target}. Pause before your next one—one difficult day doesn’t erase your progress.`
+              : `You’ve reached your target of ${target} cigarettes today. If a craving comes up, try the “Resisted” action.`}
+          </p>
+        </div>
+      )}
+
       <section className="grid gap-4 md:grid-cols-2">
         <div className="rounded-[var(--radius-popover)] border border-[var(--color-line)] p-4 sm:p-5">
           <h2 className="text-sm font-semibold text-[var(--color-text)]">Log cigarette</h2>
           <p className="mt-1 text-xs text-[var(--color-muted)]">Record one cigarette</p>
-          <Button type="button" variant="danger" className="mt-4 w-full" disabled={logCigaretteMutation.isPending} onClick={() => logCigaretteMutation.mutate()}>
-            Log cigarette
-          </Button>
+          <HoldButton
+            onConfirm={() => logCigaretteMutation.mutate()}
+            disabled={logCigaretteMutation.isPending}
+            label="Hold to log cigarette"
+            ariaLabel="Press and hold to log one cigarette"
+            className="mt-4 w-full border-[var(--color-danger)] text-[var(--color-danger)]"
+          />
         </div>
         <div className="rounded-[var(--radius-popover)] border border-[var(--color-line)] p-4 sm:p-5">
           <h2 className="text-sm font-semibold text-[var(--color-text)]">Resist a craving</h2>

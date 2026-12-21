@@ -5,6 +5,7 @@ import { AuthProvider } from './features/auth/AuthContext.jsx';
 import { OfflineBadge } from './pwa/OfflineBadge.jsx';
 import { PwaStatusToasts } from './pwa/UpdateToast.jsx';
 import { IosInstallHint } from './pwa/IosInstallHint.jsx';
+import { ThemeProvider } from './hooks/useTheme.jsx';
 import './index.css';
 
 const queryClient = new QueryClient({
@@ -25,6 +26,7 @@ const queryClient = new QueryClient({
 });
 
 createRoot(document.getElementById('root')).render(
+  <ThemeProvider>
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
         <App />
@@ -33,4 +35,5 @@ createRoot(document.getElementById('root')).render(
         <IosInstallHint />
       </AuthProvider>
     </QueryClientProvider>
+  </ThemeProvider>
 );

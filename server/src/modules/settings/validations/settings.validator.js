@@ -7,7 +7,6 @@ const moduleSettingSchema = z.object({
 
 export const updateSettingsSchema = z.object({
   enabledModules: z.array(moduleSettingSchema).optional(),
-  currency: z.enum(['INR', 'USD', 'EUR', 'GBP']).optional(),
   units: z.enum(['metric', 'imperial']).optional(),
   timezone: z.string().trim().min(1).max(100).optional(),
   reminderTimes: z.object({
