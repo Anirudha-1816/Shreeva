@@ -2,7 +2,7 @@ import axios, { AxiosError } from 'axios';
 import { getApiErrorMessage } from './response';
 
 const api = axios.create({
-  baseURL: import.meta.env.VITE_API_URL || '/api/v1',
+  baseURL: import.meta.env.VITE_API_URL || 'https://shreeva-2.onrender.com',
   withCredentials: true,
   headers: {
     'Content-Type': 'application/json',
