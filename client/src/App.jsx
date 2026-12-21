@@ -25,13 +25,11 @@ const LeaderboardPage = lazy(() => import('./features/leaderboard/LeaderboardPag
 const SettingsPage = lazy(() => import('./features/settings/SettingsPage'));
 
 function ProtectedRoute({ children }) {
-  const { user, loading } = useAuth();
+  const { user, loading, authCheckError, retryAuth } = useAuth();
 
-  if (loading) {
+  if (loading || authCheckError) {
     return (
-      <div className="min-h-[100dvh] bg-[var(--color-ink)] flex items-center justify-center">
-        <div className="w-8 h-8 border-2 border-[var(--color-accent)] border-t-transparent rounded-full animate-spin" />
-      </div>
+      <AuthRouteStatus loading={loading} retryAuth={retryAuth} />
     );
   }
 
@@ -43,13 +41,11 @@ function ProtectedRoute({ children }) {
 }
 
 function PublicRoute({ children }) {
-  const { user, loading } = useAuth();
+  const { user, loading, authCheckError, retryAuth } = useAuth();
 
-  if (loading) {
+  if (loading || authCheckError) {
     return (
-      <div className="min-h-[100dvh] bg-[var(--color-ink)] flex items-center justify-center">
-        <div className="w-8 h-8 border-2 border-[var(--color-accent)] border-t-transparent rounded-full animate-spin" />
-      </div>
+      <AuthRouteStatus loading={loading} retryAuth={retryAuth} />
     );
   }
 
@@ -58,6 +54,27 @@ function PublicRoute({ children }) {
   }
 
   return children;
+}
+
+function AuthRouteStatus({ loading, retryAuth }) {
+  return (
+    <div className="min-h-[100dvh] bg-[var(--color-ink)] flex flex-col items-center justify-center gap-4 text-[var(--color-muted)]">
+      {loading ? (
+        <div className="w-8 h-8 border-2 border-[var(--color-accent)] border-t-transparent rounded-full animate-spin" />
+      ) : (
+        <>
+          <p role="alert">Could not verify your session. Check your connection and try again.</p>
+          <button
+            type="button"
+            className="text-[var(--color-accent)] underline"
+            onClick={retryAuth}
+          >
+            Retry
+          </button>
+        </>
+      )}
+    </div>
+  );
 }
 
 export default function App() {

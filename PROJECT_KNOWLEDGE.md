@@ -166,7 +166,7 @@ Server feature files present (each module's files are in the named subdirectorie
 2. `App.jsx` defines public landing/login/signup pages and protected `/app/*` routes. Dashboard modules are lazy-loaded beneath `DashboardLayout`.
 3. `AuthContext.jsx` performs initial `GET /auth/me`, and exposes `login`, `signup`, and `logout`.
 4. Feature components call helpers in `src/api/index.js` (landing uses `Pages/Landing/api/landingPageApi.js`). Helpers share `api/axios.js`; feature helpers unwrap the API envelope while the landing helpers return `response.data`.
-5. Axios attaches the in-memory access JWT as a Bearer token. A 401 clears the token and authentication context; requests are not retried.
+5. Axios restores the tab-scoped access JWT from session storage and attaches it as a Bearer token. A 401 clears the token and authentication context; requests are not retried.
 6. React Query owns the feature query cache and pages generally invalidate keys after mutations. Its shared defaults use a 30-second stale window, disable window-focus refetches, do not retry 4xx/429 responses, and retry network/5xx failures once. Query functions pass React Query's `signal` through the shared Axios API helpers.
 
 Feature helpers in `src/api/index.js` return the normalized `data` payload. Auth helpers intentionally return raw Axios responses for `AuthContext`. The envelope helper rejects unsuccessful or malformed server envelopes; pages remain responsible for endpoint-specific shapes such as pagination, a single document, or `null`.
@@ -187,11 +187,11 @@ This is a feature-oriented, layered Express application, not a fully uniform cle
 
 - Signup input is validated by Zod: full name, email, password (at least 8 characters, at least one letter and digit), valid date of birth and age 13+, city, and accepted terms.
 - Passwords are hashed with bcrypt; cost is fixed at 12 in `config/env.js`. Login compares hashes and uses the same generic invalid-credentials message for missing account/wrong password.
-- On signup/login, the server creates a 15-minute signed JWT and returns it with the user response. The frontend keeps the JWT in memory and sends it using the Bearer authorization header.
+- On signup/login, the server creates a 15-minute signed JWT and returns it with the user response. The frontend stores it in tab-scoped session storage so reloads can revalidate it through `/auth/me`, then sends it using the Bearer authorization header.
 - Logout clears the frontend token and user state. The API is stateless, so a copied token remains valid until its 15-minute expiry; no admin/role authorization workflow is currently implemented.
 - In development, a missing `JWT_ACCESS_SECRET` is generated randomly per process, so server restart invalidates sessions. Production requires a configured secret of at least 32 characters.
-- Client auth is in React Context; page guards depend on the user loaded from `/auth/me`. A 401 clears the in-memory JWT and user state, causing protected routes to redirect to login.
-- CORS allows one configured origin. The Bearer token is not automatically attached by the browser to cross-site requests, though an XSS vulnerability could expose the in-memory token.
+- Client auth is in React Context; page guards wait for `/auth/me` before routing. A 401 clears the session token and user state, causing protected routes to redirect to login; temporary verification failures show a retry option instead.
+- CORS allows one configured origin. Auth uses a Bearer token rather than cookies, so cross-origin requests do not require credentialed CORS; an XSS vulnerability could expose the tab-scoped token.
 
 ## 6. Database models and relationships
 

@@ -29,7 +29,7 @@ Shreeva is a MERN Progressive Web App for tracking daily activities, personal go
 | Animation | Framer Motion |
 | Backend | Node.js, Express |
 | Database | MongoDB + Mongoose |
-| Auth | Short-lived JWT access tokens held in memory and sent as Bearer authorization |
+| Auth | 15-minute JWT access tokens held in tab-scoped session storage and sent as Bearer authorization |
 
 ## Prerequisites
 
@@ -73,6 +73,8 @@ NODE_ENV=development
 ```
 
 For production, set the backend `CLIENT_URL` to the exact Vercel frontend origin (without a trailing slash) and `NODE_ENV=production`. Set Vercel's `VITE_API_URL` to the HTTPS Render backend origin if it differs from the default; the client adds `/api/v1`. Use HTTPS for all production API traffic. The backend's single `CLIENT_URL` setting allows one frontend origin, so Vercel preview origins need to be configured separately before use.
+
+The client restores the tab-scoped access token on reload and validates it through `/api/v1/auth/me`. The token remains a Bearer header, expires after 15 minutes, and is cleared on logout or an invalid-session response; authentication does not use cookies.
 
 ## Running locally
 

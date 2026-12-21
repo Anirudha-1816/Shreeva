@@ -1,5 +1,6 @@
 import axios, { AxiosError } from 'axios';
 import { getApiErrorMessage } from './response';
+import { readAccessToken, writeAccessToken } from './accessTokenStorage';
 
 const API_BASE_URL = (
   import.meta.env.VITE_API_URL || 'https://shreeva-2.onrender.com'
@@ -14,12 +15,15 @@ const api = axios.create({
   },
 });
 
-let accessToken = null;
+let accessToken = readAccessToken();
 const rateLimitCooldowns = new Map();
 
 export const setAccessToken = (token) => {
   accessToken = token || null;
+  writeAccessToken(accessToken);
 };
+
+export const getAccessToken = () => accessToken;
 
 const getRateLimitScope = (url = '') => {
   const path = getApiPath(url);
