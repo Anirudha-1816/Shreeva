@@ -1,8 +1,14 @@
 import axios, { AxiosError } from 'axios';
 import { getApiErrorMessage } from './response';
 
+const API_BASE_URL = (
+  import.meta.env.VITE_API_URL || 'https://shreeva-2.onrender.com'
+)
+  .replace(/\/+$/, '')
+  .replace(/\/api\/v1$/, '') + '/api/v1';
+
 const api = axios.create({
-  baseURL: import.meta.env.VITE_API_URL || 'https://shreeva-2.onrender.com',
+  baseURL: API_BASE_URL,
   withCredentials: true,
   headers: {
     'Content-Type': 'application/json',
@@ -13,7 +19,7 @@ let refreshPromise;
 const rateLimitCooldowns = new Map();
 
 const getRateLimitScope = (url = '') => {
-  const path = url.split('?')[0].replace(/^\/+/, '');
+  const path = url.split('?')[0].replace(/^\/+/, '').replace(/^api\/v1\//, '');
   if (/^auth\/(login|signup|refresh|logout)(\/|$)/.test(path)) return 'auth-mutations';
   if (/^auth\/me(\/|$)/.test(path)) return 'auth-read';
   return 'api';
