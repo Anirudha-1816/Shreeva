@@ -27,14 +27,13 @@ dotenv.config();
 const app = express();
 
 // Security middleware
+
 app.use(helmet());
 app.use(cors({
-  origin: [
-    'http://localhost:5173',
-    'http://localhost:4173',
-  ],
+  origin: process.env.CLIENT_URL || 'https://shreeva-ruddy.vercel.app',
   exposedHeaders: ['Retry-After'],
 }));
+
 
 app.get('/api/health', (req, res) => {
   res.status(200).json({ success: true, status: 'UP', timestamp: new Date().toISOString() });
