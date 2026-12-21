@@ -24,7 +24,7 @@ The root [README.md](./README.md) and [PROGRESS.md](./PROGRESS.md) contain usefu
 - React 19 and React DOM; Vite 7 and `@vitejs/plugin-react`.
 - React Router 7 for browser routes and `React.lazy` page loading.
 - TanStack React Query 5 for server-state queries, mutations, and cache invalidation.
-- Axios for API calls, cookie credentials, and 401 refresh attempts.
+- Axios for API calls and in-memory Bearer token handling.
 - Tailwind CSS 4 through `@tailwindcss/vite`; shared CSS variables and global styles are in `src/index.css`.
 - Framer Motion for the landing-page scroll animation.
 - `vite-plugin-pwa` for a generated service worker, manifest, and static build precache.
@@ -37,8 +37,8 @@ No Redux store or generated API client is present. `StrictMode` is imported in `
 - Node.js ES modules, Express 5, and Mongoose 9.
 - MongoDB via the single Mongoose connection in `src/config/dataBaseConnection.js`.
 - Zod for request schemas in selected routes.
-- bcrypt for password hashing; jsonwebtoken for access JWTs; `crypto` for refresh-token generation and hashing.
-- Helmet, CORS, cookie-parser, and express-rate-limit for HTTP security/configuration.
+- bcrypt for password hashing; jsonwebtoken for access JWTs; Node crypto for development secrets and photo IDs.
+- Helmet, CORS, and express-rate-limit for HTTP security/configuration.
 - Node's built-in test runner (`node --test`).
 
 No Redis client, email/SMS provider, payments service, analytics vendor, or OAuth integration is used in the code found. `REDIS_URL` is only a commented future variable in `server/.env.example`.
@@ -140,7 +140,7 @@ Server feature files present (each module's files are in the named subdirectorie
 
 | Module | Controllers, routes, services, models, validators/constants |
 |---|---|
-| Auth | `auth.controller.js`, `auth.routes.js`, `auth.service.js`, `user.model.js`, `refreshToken.model.js`, `auth.validator.js` |
+| Auth | `auth.controller.js`, `auth.routes.js`, `auth.service.js`, `user.model.js`, `auth.validator.js` |
 | Dashboard | `dashboard.controller.js`, `dashboard.routes.js`, `dashboardService.js` |
 | Tasks | `task.controller.js`, `task.routes.js`, `taskService.js`, `task.model.js`, `task.validator.js` |
 | Habits | `habit.controller.js`, `habit.routes.js`, `habitService.js`, `habit.model.js`, `habitLog.model.js`, `habit.validator.js`, `constants/habits.js` |
@@ -166,7 +166,7 @@ Server feature files present (each module's files are in the named subdirectorie
 2. `App.jsx` defines public landing/login/signup pages and protected `/app/*` routes. Dashboard modules are lazy-loaded beneath `DashboardLayout`.
 3. `AuthContext.jsx` performs initial `GET /auth/me`, and exposes `login`, `signup`, and `logout`.
 4. Feature components call helpers in `src/api/index.js` (landing uses `Pages/Landing/api/landingPageApi.js`). Helpers share `api/axios.js`; feature helpers unwrap the API envelope while the landing helpers return `response.data`.
-5. Axios sends cookies (`withCredentials: true`) and retries a non-auth 401 once after `POST /auth/refresh`.
+5. Axios attaches the in-memory access JWT as a Bearer token. A 401 clears the token and authentication context; requests are not retried.
 6. React Query owns the feature query cache and pages generally invalidate keys after mutations. Its shared defaults use a 30-second stale window, disable window-focus refetches, do not retry 4xx/429 responses, and retry network/5xx failures once. Query functions pass React Query's `signal` through the shared Axios API helpers.
 
 Feature helpers in `src/api/index.js` return the normalized `data` payload. Auth helpers intentionally return raw Axios responses for `AuthContext`. The envelope helper rejects unsuccessful or malformed server envelopes; pages remain responsible for endpoint-specific shapes such as pagination, a single document, or `null`.
@@ -174,10 +174,10 @@ Feature helpers in `src/api/index.js` return the normalized `data` payload. Auth
 ### Server
 
 1. `server.js` loads dotenv, validates required configuration, connects to MongoDB, then starts the HTTP server.
-2. `app.js` installs Helmet, credentialed CORS, health endpoint, a global limit of 300 requests per IP per 15 minutes for non-auth requests, JSON body-size limit, unsafe-key rejection, and cookie parsing. Authentication routes are excluded from that limiter and use dedicated per-IP limits in `auth.routes.js`. Rate-limited responses include JSON error envelopes and `Retry-After`.
+2. `app.js` installs Helmet, CORS, health endpoint, a global limit of 300 requests per IP per 15 minutes for non-auth requests, JSON body-size limit, and unsafe-key rejection. Authentication routes are excluded from that limiter and use dedicated per-IP limits in `auth.routes.js`. Rate-limited responses include JSON error envelopes and `Retry-After`.
 3. Public landing endpoints and `/api/health` are defined directly in `app.js`.
 4. Feature routers are mounted under `/api/v1/<module>`. All mounted feature routers other than auth apply `auth` at the router level; `/auth/me` applies it to that route. Landing and health are public.
-5. Auth middleware verifies the bearer token if provided, otherwise the `accessToken` cookie; it loads the user and puts the Mongoose document on `req.user`.
+5. Auth middleware requires and verifies `Authorization: Bearer <token>`; it loads the user and puts the Mongoose document on `req.user`.
 6. Controllers adapt request fields and response status/envelope; services implement business rules and query Mongoose models. Most services explicitly scope operations by `req.user._id`/`userId`.
 7. `asyncHandler` forwards asynchronous errors. The final error handler normalizes Mongoose validation/cast/duplicate errors and hides 5xx messages from clients.
 
@@ -187,12 +187,11 @@ This is a feature-oriented, layered Express application, not a fully uniform cle
 
 - Signup input is validated by Zod: full name, email, password (at least 8 characters, at least one letter and digit), valid date of birth and age 13+, city, and accepted terms.
 - Passwords are hashed with bcrypt; cost is fixed at 12 in `config/env.js`. Login compares hashes and uses the same generic invalid-credentials message for missing account/wrong password.
-- On signup/login, the server creates a 15-minute signed JWT and a 7-day opaque refresh token. The refresh token is stored as a SHA-256 hash in `RefreshToken`; raw tokens are sent only as HTTP-only cookies.
-- Both cookies are `SameSite=Strict`, `Secure` only in production, and HTTP-only. Refresh rotates/revokes the prior token. Logout revokes the token in the request cookie and clears both cookies.
-- JWT authentication accepts either `Authorization: Bearer ...` or the `accessToken` cookie. No admin/role authorization workflow is currently implemented.
+- On signup/login, the server creates a 15-minute signed JWT and returns it with the user response. The frontend keeps the JWT in memory and sends it using the Bearer authorization header.
+- Logout clears the frontend token and user state. The API is stateless, so a copied token remains valid until its 15-minute expiry; no admin/role authorization workflow is currently implemented.
 - In development, a missing `JWT_ACCESS_SECRET` is generated randomly per process, so server restart invalidates sessions. Production requires a configured secret of at least 32 characters.
-- Client auth is in React Context; page guards depend on the user loaded from `/auth/me`. The context treats every initial `/me` failure as an unauthenticated state.
-- CORS allows one configured origin and credentials. SameSite and CORS are present, but there is no explicit CSRF token/header-verification middleware in the current server.
+- Client auth is in React Context; page guards depend on the user loaded from `/auth/me`. A 401 clears the in-memory JWT and user state, causing protected routes to redirect to login.
+- CORS allows one configured origin. The Bearer token is not automatically attached by the browser to cross-site requests, though an XSS vulnerability could expose the in-memory token.
 
 ## 6. Database models and relationships
 
@@ -200,7 +199,7 @@ Every user-owned collection generally stores a required `userId` reference to `U
 
 | Module | Models / important fields | Relationships and notes |
 |---|---|---|
-| Auth | `User`: name, unique email, hidden password, DOB, city, role, display name, currency, units, timezone. `RefreshToken`: hash, expiry, revoked. | Refresh tokens reference User. Password is `select: false`. |
+| Auth | `User`: name, unique email, hidden password, DOB, city, role, display name, currency, units, timezone. | Password is `select: false`. |
 | Tasks | `Task`: due date/time, priority/status, tags, embedded subtasks/recurrence, completion time. | Optional `goalId` references Goal; optional `projectId` references `Project`, but no Project model exists in this repository. |
 | Habits | `Habit`: type/frequency/target, reminders, streak fields. `HabitLog`: date and notes. | HabitLog references both User and Habit; unique `(userId, habitId, date)` index. |
 | Finance | `Transaction`, `Category`, `Budget`, `SavingsGoal`, `RecurringRule`. | Transaction references Category and optionally RecurringRule; Budget references Category; RecurringRule references an original Transaction. Category/budget/savings uniqueness indexes are user-scoped. |
@@ -219,13 +218,13 @@ Model definitions are in each module's `models/` folder, except the fitness mode
 
 ## 7. API and routing overview
 
-Base prefix is `/api/v1`. Except for auth, landing, and health, mounted API routes require authentication. Success responses normally use `{ success: true, data: ... }`; signup/login return `data.user`, and some actions include `message`. Errors use `{ success: false, message }`, with `errors` field details for request and Mongoose validation failures; development includes a stack.
+Base prefix is `/api/v1`. Except for auth, landing, and health, mounted API routes require authentication. Success responses normally use `{ success: true, data: ... }`; signup/login return `data.user` and `data.accessToken`, and some actions include `message`. Errors use `{ success: false, message }`, with `errors` field details for request and Mongoose validation failures; development includes a stack.
 
 `app.js` additionally exposes `GET /api/health`, `GET /api/v1/landing/hero`, and `GET /api/v1/landing/quote`.
 
 | Prefix | Methods and route paths (suffixes) | Request/query notes |
 |---|---|---|
-| `/auth` | `POST /signup`, `/login`, `/refresh`, `/logout`; `GET /me` | Signup/login Zod payloads; tokens are cookie-based. |
+| `/auth` | `POST /signup`, `/login`, `/logout`; `GET /me` | Signup/login Zod payloads; responses include an access JWT. |
 | `/dashboard` | `GET /` | Aggregated daily summary. |
 | `/tasks` | `GET /`, `/today`, `/overdue`; `POST /`; `PUT /:id`; `PATCH /:id/complete`; `DELETE /:id` | List filters: status, tag, view, page, limit; today accepts page/limit. Create/update schemas are Zod-validated. |
 | `/habits` | `GET /`, `/today-count`; `POST /`; `POST /:habitId/log`; `PUT /:habitId`; `DELETE /:habitId`; `DELETE /:habitId/logs/:logId` | Create/log payloads Zod-validated. |
@@ -249,9 +248,9 @@ There is no OpenAPI/Swagger specification. Read the relevant route, controller, 
 ### Auth and user lifecycle
 
 - Files: `auth/routes/auth.routes.js`, `controllers/auth.controller.js`, `services/auth.service.js`, `models/*`, `validations/auth.validator.js`.
-- Creates and authenticates accounts, hashes passwords, issues/rotates tokens, and returns a sanitized user.
-- Effects: adds refresh-token records; logout revokes the refresh-token hash.
-- Do not change cookie names, token expiry, and Axios refresh handling independently; they form one flow.
+- Creates and authenticates accounts, hashes passwords, issues an access JWT, and returns a sanitized user.
+- Logout clears the frontend's in-memory token; server-side JWT validity ends at expiry.
+- Keep JWT expiry, response payload, Bearer header, and middleware verification aligned.
 
 ### Tasks
 
@@ -346,7 +345,7 @@ Only variable names are listed here; no local `.env` values were read or documen
 - `BCRYPT_COST` appears in the example, but application code fixes bcrypt cost at 12 rather than reading the variable.
 - `REDIS_URL` is commented as future-only and not used.
 
-`JWT_ACCESS_EXPIRY` and `JWT_REFRESH_EXPIRY` are exported constants, not environment variables; token generation currently also hardcodes the matching expiry values.
+`JWT_ACCESS_EXPIRY` is an exported constant, not an environment variable; token generation reads it from `config/env.js`.
 
 ### Client variables
 
@@ -404,7 +403,7 @@ The following reflects the repository after the stabilization pass. Severity is 
 - `client/src/Components/Input.jsx`: shared labeled input; supports native input controls and select controls with children.
 - `client/src/Components/ConfirmModal.jsx`: shared confirmation dialog for destructive actions; supports Escape/outside-click dismissal and pending state.
 - `client/src/features/auth/AuthContext.jsx`: initial auth check and login/signup/logout state.
-- `client/src/api/axios.js`: API base URL, cookies, single-flight refresh, and `Retry-After` cooldown handling.
+- `client/src/api/axios.js`: API base URL, in-memory Bearer token handling, 401 state clearing, and `Retry-After` cooldown handling.
 - `client/src/api/index.js`: feature HTTP helper map; check each helper against server routes.
 - `client/src/features/layout/DashboardLayout.jsx`: shared navigation and shell.
 - `client/src/features/dashboard/Dashboard.jsx`: dashboard aggregation consumer.
@@ -420,7 +419,7 @@ The following reflects the repository after the stabilization pass. Severity is 
 - `server/src/middleware/auth.middleware.js`: JWT auth and role helper.
 - `server/src/middleware/validate.middleware.js`: Zod validation adapter.
 - `server/src/middleware/errorHandler.js`: API/Mongoose error conversion.
-- `server/src/modules/auth/services/auth.service.js`: credentials and token lifecycle.
+- `server/src/modules/auth/services/auth.service.js`: credentials and access-token issuance.
 - `server/src/modules/gamification/services/xpService.js`: XP idempotency, cap, levels, streak helpers.
 - `server/src/modules/settings/controllers/settings.controller.js`: maps authenticated HTTP requests to settings services and returns standard response envelopes.
 - `server/src/modules/settings/services/settingsService.js`: settings defaults, data export, transactional deletion.
@@ -438,7 +437,7 @@ The following reflects the repository after the stabilization pass. Severity is 
 4. When adding a user-owned model, update settings export and account-delete inventories, tests, and any dependent dashboard/quest/gamification logic.
 5. Changes to XP references, amount, or timing affect the 500/day cap, idempotency, levels, achievements, quests, dashboard, and leaderboard. Keep XP server-authoritative.
 6. Changes to date/time behavior can affect habits, tasks, finance summaries, sleep, reviews, quests, streaks, and XP caps. Write tests around date boundaries and intended timezone.
-7. Changing auth cookie names/lifetimes/attributes must be coordinated with server controllers, auth middleware, Axios refresh logic, CORS, and deployment.
+7. Changes to access-token response fields, expiry, Bearer headers, or JWT verification must be coordinated across auth controllers, middleware, Axios, and the auth context.
 8. MongoDB schema/index changes need compatibility with existing user data; no migration system was found. Transactions require replica-set-capable MongoDB.
 9. Keep private user data (journal, smoking, and finance records) out of public/leaderboard payloads.
 10. Run commands from their package directory: `npm test` in `server`; `npm run lint` and `npm run build` in `client`. There is no root `package.json`.

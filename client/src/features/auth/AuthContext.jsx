@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, useRef, useCallback } from 'react';
-import api, { clearAuthSession, rememberAuthSession } from '../../api/axios';
+import api, { setAccessToken } from '../../api/axios';
 
 const AuthContext = createContext();
 
@@ -8,6 +8,16 @@ export function AuthProvider({ children }) {
   const [loading, setLoading] = useState(true);
   const checkAuthInProgress = useRef(false);
   const hasCheckedAuth = useRef(false);
+
+  useEffect(() => {
+    const handleUnauthorized = () => {
+      setAccessToken(null);
+      setUser(null);
+      setLoading(false);
+    };
+    window.addEventListener('shreeva:unauthorized', handleUnauthorized);
+    return () => window.removeEventListener('shreeva:unauthorized', handleUnauthorized);
+  }, []);
 
   const checkAuth = useCallback(async () => {
     // Prevent concurrent auth checks and duplicate checks
@@ -20,7 +30,6 @@ export function AuthProvider({ children }) {
     try {
       const res = await api.get('/auth/me');
       setUser(res.data.data);
-      rememberAuthSession();
     } catch (err) {
       setUser(null);
     } finally {
@@ -35,24 +44,26 @@ export function AuthProvider({ children }) {
 
   const login = async (email, password) => {
     const res = await api.post('/auth/login', { email, password });
+    setAccessToken(res.data.data.accessToken);
     setUser(res.data.data.user);
-    rememberAuthSession();
     return res.data;
   };
 
   const signup = async (data) => {
     const res = await api.post('/auth/signup', data);
+    setAccessToken(res.data.data.accessToken);
     setUser(res.data.data.user);
-    rememberAuthSession();
     return res.data;
   };
 
   const logout = async () => {
-    await api.post('/auth/logout');
-    setUser(null);
-    clearAuthSession();
-    // Reset auth check flag so next login can re-verify
-    hasCheckedAuth.current = false;
+    try {
+      await api.post('/auth/logout');
+    } finally {
+      setAccessToken(null);
+      setUser(null);
+      hasCheckedAuth.current = false;
+    }
   };
 
   // Expose only what's needed - checkAuth is internal, not for consumers

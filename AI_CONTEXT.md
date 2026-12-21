@@ -26,7 +26,7 @@ Frontend requests flow from a feature page through `client/src/api/index.js` and
 
 ## Important files — modify with care
 
-- `client/src/api/axios.js` and `client/src/api/index.js`: shared transport, auth refresh, and feature API contracts.
+- `client/src/api/axios.js` and `client/src/api/index.js`: shared transport, in-memory Bearer auth, and feature API contracts.
 - `client/src/App.jsx` and `client/src/features/auth/AuthContext.jsx`: route protection and authentication lifecycle.
 - `server/src/app.js`, `server/src/middleware/`, and `server/src/modules/auth/`: route mounting, request pipeline, and authentication.
 - `server/src/modules/settings/` and `server/src/modules/dashboard/`: settings defaults/currency and cross-feature aggregation.

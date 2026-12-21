@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { settingsApi } from '../../api';
-import { clearAuthSession } from '../../api/axios';
+import { setAccessToken } from '../../api/axios';
 import { getApiErrorMessage } from '../../api/response';
 import { Button } from '../../Components/Button';
 import { ConfirmModal } from '../../Components/ConfirmModal';
@@ -30,7 +30,7 @@ export default function SettingsPage() {
     mutationFn: settingsApi.deleteAccount,
     onSuccess: () => {
       queryClient.clear();
-      clearAuthSession();
+      setAccessToken(null);
       window.location.assign('/login');
     },
   });

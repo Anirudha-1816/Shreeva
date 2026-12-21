@@ -1,8 +1,6 @@
 import bcrypt from 'bcrypt';
 import jwt from 'jsonwebtoken';
-import crypto from 'crypto';
 import { User } from '../models/user.model.js';
-import { RefreshToken } from '../models/refreshToken.model.js';
 import { ApiError } from '../../../utils/ApiError.js';
 import { env } from '../../../config/env.js';
 
@@ -14,20 +12,11 @@ const sanitizeUser = (user) => {
   return u;
 };
 
-const generateTokens = async (userId) => {
-  const accessToken = jwt.sign({ userId }, ACCESS_SECRET, { expiresIn: '15m' });
-  const rawRefreshToken = crypto.randomBytes(40).toString('hex');
-  const tokenHash = crypto.createHash('sha256').update(rawRefreshToken).digest('hex');
-  const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
-
-  await RefreshToken.create({
-    userId,
-    tokenHash,
-    expiresAt,
-  });
-
-  return { accessToken, refreshToken: rawRefreshToken };
-};
+const generateAccessToken = (userId) => jwt.sign(
+  { userId },
+  ACCESS_SECRET,
+  { expiresIn: env.JWT_ACCESS_EXPIRY }
+);
 
 export const signup = async (userData) => {
   const existing = await User.findOne({ email: userData.email });
@@ -44,8 +33,8 @@ export const signup = async (userData) => {
     city: userData.city,
   });
 
-  const tokens = await generateTokens(user._id);
-  return { user: sanitizeUser(user), ...tokens };
+  const accessToken = generateAccessToken(user._id);
+  return { user: sanitizeUser(user), accessToken };
 };
 
 export const login = async (email, password) => {
@@ -59,32 +48,6 @@ export const login = async (email, password) => {
     throw new ApiError(401, 'Invalid email or password');
   }
 
-  const tokens = await generateTokens(user._id);
-  return { user: sanitizeUser(user), ...tokens };
-};
-
-export const refreshTokens = async (rawRefreshToken) => {
-  if (!rawRefreshToken) {
-    throw new ApiError(401, 'Refresh token missing');
-  }
-  const tokenHash = crypto.createHash('sha256').update(rawRefreshToken).digest('hex');
-  const storedToken = await RefreshToken.findOne({ tokenHash, revoked: false });
-
-  if (!storedToken || storedToken.expiresAt < new Date()) {
-    throw new ApiError(401, 'Invalid or expired refresh token');
-  }
-
-  // Revoke current token (rotation)
-  storedToken.revoked = true;
-  await storedToken.save();
-
-  // Generate new tokens
-  const tokens = await generateTokens(storedToken.userId);
-  return tokens;
-};
-
-export const logout = async (rawRefreshToken) => {
-  if (!rawRefreshToken) return;
-  const tokenHash = crypto.createHash('sha256').update(rawRefreshToken).digest('hex');
-  await RefreshToken.updateOne({ tokenHash }, { revoked: true });
+  const accessToken = generateAccessToken(user._id);
+  return { user: sanitizeUser(user), accessToken };
 };

@@ -6,17 +6,11 @@ import { env } from '../config/env.js';
 
 export const auth = asyncHandler(async (req, res, next) => {
   const authHeader = req.headers.authorization;
-  let token = null;
-
-  if (authHeader && authHeader.startsWith('Bearer ')) {
-    token = authHeader.split(' ')[1];
-  } else if (req.cookies && req.cookies.accessToken) {
-    token = req.cookies.accessToken;
-  }
-
-  if (!token) {
+  if (!authHeader || !authHeader.startsWith('Bearer ')) {
     throw new ApiError(401, 'Authentication token missing');
   }
+  const token = authHeader.slice('Bearer '.length).trim();
+  if (!token) throw new ApiError(401, 'Authentication token missing');
 
   let decoded;
   try {

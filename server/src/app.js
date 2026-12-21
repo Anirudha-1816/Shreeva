@@ -2,7 +2,6 @@ import express from 'express';
 import dotenv from 'dotenv';
 import cors from 'cors';
 import helmet from 'helmet';
-import cookieParser from 'cookie-parser';
 import rateLimit from 'express-rate-limit';
 import { errorHandler } from './middleware/errorHandler.js';
 import { ApiError } from './utils/ApiError.js';
@@ -31,7 +30,6 @@ const app = express();
 app.use(helmet());
 app.use(cors({
   origin: process.env.CLIENT_URL || 'http://localhost:5173',
-  credentials: true,
   exposedHeaders: ['Retry-After'],
 }));
 
@@ -73,8 +71,6 @@ app.use((req, res, next) => {
   }
   next();
 });
-app.use(cookieParser());
-
 // Landing content routes
 app.get('/api/v1/landing/hero', (req, res) => {
   res.status(200).json({

@@ -5,14 +5,13 @@
 ### Server Infrastructure
 - [x] Project structure (client/ server/)
 - [x] Express app with security (helmet, cors, mongo-sanitize, rate-limit)
-- [x] JWT authentication (signup, login, refresh, logout, me)
-- [x] HTTP-only refresh tokens with rotation
+- [x] JWT authentication (signup, login, logout, me) with Bearer access tokens
 - [x] Global error handling
 - [x] Health check endpoint
 - [x] Database connection (Mongoose)
 
 ### Server Models (18+ models)
-- User, RefreshToken, UserSettings
+- User, UserSettings
 - Task, Habit, HabitLog
 - XpEvent, UserXp
 - Transaction, Category, Budget, SavingsGoal, RecurringRule
@@ -40,9 +39,9 @@
 
 ### Security (100%)
 - [x] bcrypt password hashing (cost 12)
-- [x] JWT access tokens (15 min) + httpOnly refresh cookies (7 days)
-- [x] Token rotation on refresh
-- [x] CSRF protection via SameSite and custom headers
+- [x] Short-lived JWT access tokens with Bearer authorization
+- [x] In-memory client token clearing on logout and unauthorized responses
+- [x] No ambient auth cookies; protected API routes require a Bearer token
 - [x] Rate limiting on auth endpoints
 - [x] Input sanitization
 - [x] Helmet headers
@@ -120,7 +119,6 @@ All endpoints are at `http://localhost:5000/api/v1/`:
 
 - `POST /auth/signup` - Create account
 - `POST /auth/login` - Login
-- `POST /auth/refresh` - Refresh access token
 - `POST /auth/logout` - Logout
 - `GET /auth/me` - Get current user
 - `GET /tasks` - Get tasks (supports filtering)

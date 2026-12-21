@@ -1,17 +1,8 @@
 import { asyncHandler } from '../../../utils/asyncHandler.js';
 import * as settingsService from '../services/settingsService.js';
 
-const isProduction = process.env.NODE_ENV === 'production';
-const CLEAR_COOKIE_OPTIONS = {
-  httpOnly: true,
-  secure: isProduction,
-  sameSite: isProduction ? 'none' : 'strict',
-};
-
 export const deleteAccount = asyncHandler(async (req, res) => {
   await settingsService.deleteAccount(req.user._id);
-  res.clearCookie('accessToken', { ...CLEAR_COOKIE_OPTIONS, path: '/' });
-  res.clearCookie('refreshToken', { ...CLEAR_COOKIE_OPTIONS, path: '/api/v1/auth' });
   res.json({
     success: true,
     message: 'Account deleted',

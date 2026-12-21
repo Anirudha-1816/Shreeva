@@ -29,7 +29,7 @@ SHEEVA is a MERN Progressive Web App for tracking daily activities, personal goa
 | Animation | Framer Motion |
 | Backend | Node.js, Express |
 | Database | MongoDB + Mongoose |
-| Auth | Short-lived JWT access and rotating opaque refresh tokens in httpOnly cookies |
+| Auth | Short-lived JWT access tokens held in memory and sent as Bearer authorization |
 
 ## Prerequisites
 
@@ -72,7 +72,7 @@ CLIENT_URL=http://localhost:5173
 NODE_ENV=development
 ```
 
-For production, set the backend `CLIENT_URL` to the exact Vercel frontend origin (without a trailing slash) and `NODE_ENV=production`. Set Vercel's `VITE_API_URL` to the HTTPS Render backend origin if it differs from the default; the client adds `/api/v1`. Production auth cookies require HTTPS. The backend's single `CLIENT_URL` setting allows one frontend origin, so Vercel preview origins need to be configured separately before use.
+For production, set the backend `CLIENT_URL` to the exact Vercel frontend origin (without a trailing slash) and `NODE_ENV=production`. Set Vercel's `VITE_API_URL` to the HTTPS Render backend origin if it differs from the default; the client adds `/api/v1`. Use HTTPS for all production API traffic. The backend's single `CLIENT_URL` setting allows one frontend origin, so Vercel preview origins need to be configured separately before use.
 
 ## Running locally
 
@@ -94,7 +94,6 @@ The API is available at `http://localhost:5000/api/v1/`:
 
 - `POST /api/v1/auth/signup` - Create account
 - `POST /api/v1/auth/login` - Login
-- `POST /api/v1/auth/refresh` - Refresh access token
 - `POST /api/v1/auth/logout` - Logout
 - `GET /api/v1/auth/me` - Get current user
 - `GET /api/v1/tasks` - Get tasks (supports filtering)

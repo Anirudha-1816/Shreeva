@@ -9,36 +9,21 @@ const API_BASE_URL = (
 
 const api = axios.create({
   baseURL: API_BASE_URL,
-  withCredentials: true,
   headers: {
     'Content-Type': 'application/json',
   },
 });
 
-let refreshPromise;
+let accessToken = null;
 const rateLimitCooldowns = new Map();
-const AUTH_SESSION_KEY = 'shreeva.auth-session';
 
-export const rememberAuthSession = () => {
-  if (typeof window !== 'undefined') {
-    window.localStorage.setItem(AUTH_SESSION_KEY, '1');
-  }
+export const setAccessToken = (token) => {
+  accessToken = token || null;
 };
-
-export const clearAuthSession = () => {
-  if (typeof window !== 'undefined') {
-    window.localStorage.removeItem(AUTH_SESSION_KEY);
-  }
-};
-
-const hasAuthSession = () => (
-  typeof window !== 'undefined'
-  && window.localStorage.getItem(AUTH_SESSION_KEY) === '1'
-);
 
 const getRateLimitScope = (url = '') => {
   const path = getApiPath(url);
-  if (/^auth\/(login|signup|refresh|logout)(\/|$)/.test(path)) return 'auth-mutations';
+  if (/^auth\/(login|signup|logout)(\/|$)/.test(path)) return 'auth-mutations';
   if (/^auth\/me(\/|$)/.test(path)) return 'auth-read';
   return 'api';
 };
@@ -60,6 +45,8 @@ const getRetryAfterMs = (headers) => {
 };
 
 api.interceptors.request.use((config) => {
+  config.headers.Authorization = accessToken ? `Bearer ${accessToken}` : undefined;
+
   const scope = getRateLimitScope(config.url);
   const cooldownUntil = rateLimitCooldowns.get(scope);
   if (!cooldownUntil) return config;
@@ -100,32 +87,12 @@ api.interceptors.response.use(
       error.message = error.response.data.message;
     }
 
-    const originalRequest = error.config;
-    const requestUrl = originalRequest?.url || '';
-    const requestPath = getApiPath(requestUrl);
-    const isAuthRequest = /^auth\/(login|signup|refresh|logout)(\/|$)/.test(requestPath);
-    const canRefreshSession = [
-      'Authentication token missing',
-      'Invalid or expired access token',
-    ].includes(error.response?.data?.message) && hasAuthSession();
-    if (
-      canRefreshSession
-      && originalRequest
-      && !originalRequest._retry
-      && !isAuthRequest
-    ) {
-      originalRequest._retry = true;
-      try {
-        if (!refreshPromise) {
-          refreshPromise = api.post('/auth/refresh').finally(() => {
-            refreshPromise = null;
-          });
-        }
-        await refreshPromise;
-        return api(originalRequest);
-      } catch (refreshError) {
-        if (refreshError.response?.status === 401) clearAuthSession();
-        return Promise.reject(refreshError);
+    const requestPath = getApiPath(error.config?.url || '');
+    const isCredentialSubmission = /^auth\/(login|signup)(\/|$)/.test(requestPath);
+    if (error.response?.status === 401 && !isCredentialSubmission) {
+      setAccessToken(null);
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new Event('shreeva:unauthorized'));
       }
     }
     return Promise.reject(error);

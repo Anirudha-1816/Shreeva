@@ -21,7 +21,6 @@ export const env = {
   CLIENT_URL: process.env.CLIENT_URL || 'http://localhost:5173',
   JWT_ACCESS_SECRET: getJwtSecret('JWT_ACCESS_SECRET'),
   JWT_ACCESS_EXPIRY: '15m',
-  JWT_REFRESH_EXPIRY: '7d',
   BCRYPT_COST: 12,
 };
 

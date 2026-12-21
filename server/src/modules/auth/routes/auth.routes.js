@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { signup, login, refresh, logout, getMe } from '../controllers/auth.controller.js';
+import { signup, login, logout, getMe } from '../controllers/auth.controller.js';
 import { validate } from '../../../middleware/validate.middleware.js';
 import { auth } from '../../../middleware/auth.middleware.js';
 import { signupSchema, loginSchema } from '../validations/auth.validator.js';
@@ -33,7 +33,6 @@ const router = Router();
 
 router.post('/signup', authMutationLimiter, validate(signupSchema), signup);
 router.post('/login', authMutationLimiter, validate(loginSchema), login);
-router.post('/refresh', authMutationLimiter, refresh);
 router.post('/logout', authMutationLimiter, logout);
 router.get('/me', authReadLimiter, auth, getMe);
 
