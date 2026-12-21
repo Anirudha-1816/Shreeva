@@ -15,6 +15,7 @@ import {
   getWorkoutSessionDrafts,
   saveWorkoutSessionDraft,
 } from './workoutSessionDraftStore';
+import { hasCompletedWorkoutToday } from './workoutDayStatus';
 
 const LBS_PER_KG = 2.20462;
 
@@ -322,6 +323,13 @@ export default function WorkoutSessionsView({
     queryFn: ({ signal }) => fitnessApi.getWorkoutHistory(0, { signal }),
     enabled: active,
     staleTime: 30 * 1000,
+  });
+  const workoutHistoryReady = sessionsQuery.data !== undefined
+    && legacyWorkoutsQuery.data !== undefined;
+  const completedWorkoutToday = hasCompletedWorkoutToday({
+    sessions: sessionsQuery.data,
+    legacyWorkouts: legacyWorkoutsQuery.data,
+    timeZone,
   });
   const exercises = exercisesQuery.data || [];
   const completedSessions = useMemo(
@@ -712,7 +720,11 @@ export default function WorkoutSessionsView({
   };
 
   const beginSession = async (mode, sourceSessionId) => {
-    if (working || draft || isTodaySkipped) return;
+    if (working || draft || isTodaySkipped || completedWorkoutToday) return;
+    if (!workoutHistoryReady) {
+      setSyncError('Could not verify today’s workout status. Reload your workout history and try again.');
+      return;
+    }
     if (mode === 'plan' && (!activeSplit || !activeSplitDay || activeSplitDay.isRest)) return;
     if (mode === 'repeat_last' && !latestCompletedSession) return;
 
@@ -970,6 +982,14 @@ export default function WorkoutSessionsView({
       setSyncStatus('saved');
       setFinishButtonResult('success');
       queryClient.setQueryData(['fitness', 'sessions', 'active'], null);
+      queryClient.setQueryData(['fitness', 'sessions', 'history', 0], (sessions = []) => (
+        [
+          ...sessions.filter((session) => session.sessionId !== completedSession.sessionId),
+          completedSession,
+        ].sort((first, second) => (
+          new Date(second.startedAt).getTime() - new Date(first.startedAt).getTime()
+        ))
+      ));
       await queryClient.invalidateQueries({ queryKey: ['fitness', 'sessions'] });
       await onWorkoutChanged?.();
     } catch (error) {
@@ -1589,6 +1609,13 @@ export default function WorkoutSessionsView({
             </Button>
           </div>
         </Card>
+      ) : completedWorkoutToday ? (
+        <Card className="space-y-2 border border-[var(--color-success)]/30 p-5" role="status">
+          <h2 className="text-lg font-semibold text-[var(--color-text)]">You completed today’s workout</h2>
+          <p className="text-sm text-[var(--color-muted)]">
+            Great work. Your next workout will be available tomorrow.
+          </p>
+        </Card>
       ) : (
         <>
           {activeSessionQuery.error && (
@@ -1611,6 +1638,11 @@ export default function WorkoutSessionsView({
                 No active plan is needed to start an empty workout.
               </p>
             )}
+            {!workoutHistoryReady && (
+              <p role="status" className="text-sm text-[var(--color-muted)]">
+                Checking whether you’ve completed today’s workout…
+              </p>
+            )}
             <div className="flex flex-wrap gap-2">
               {activeSplit && activeSplitDay && !activeSplitDay.isRest && (
                 <Button
@@ -1619,6 +1651,8 @@ export default function WorkoutSessionsView({
                   disabled={
                     !isOnline && Boolean(localDraftsQuery.error)
                     || isTodaySkipped
+                    || completedWorkoutToday
+                    || !workoutHistoryReady
                     || Boolean(working)
                     || activeSessionQuery.isPending
                     || localDraftsQuery.isPending
@@ -1634,6 +1668,8 @@ export default function WorkoutSessionsView({
                 disabled={
                   !isOnline && Boolean(localDraftsQuery.error)
                   || isTodaySkipped
+                  || completedWorkoutToday
+                  || !workoutHistoryReady
                   || Boolean(working)
                   || activeSessionQuery.isPending
                   || localDraftsQuery.isPending
@@ -1648,6 +1684,8 @@ export default function WorkoutSessionsView({
                 disabled={
                   !isOnline
                   || isTodaySkipped
+                  || completedWorkoutToday
+                  || !workoutHistoryReady
                   || Boolean(working)
                   || activeSessionQuery.isPending
                   || localDraftsQuery.isPending
@@ -1666,6 +1704,8 @@ export default function WorkoutSessionsView({
                   disabled={
                     !isOnline
                     || isTodaySkipped
+                    || completedWorkoutToday
+                    || !workoutHistoryReady
                     || Boolean(working)
                     || activeSessionQuery.isPending
                     || localDraftsQuery.isPending
@@ -1684,9 +1724,19 @@ export default function WorkoutSessionsView({
             {exercisesQuery.isPending && (
               <p className="text-xs text-[var(--color-muted)]">Loading the exercise library…</p>
             )}
-            {sessionsQuery.error && (
+            {(sessionsQuery.error || legacyWorkoutsQuery.error) && (
               <p role="alert" className="text-xs text-[var(--color-danger)]">
-                Could not load recent workouts, so Repeat last is unavailable.
+                Could not verify your workout history. Try again before starting a workout.
+                <button
+                  type="button"
+                  className="ml-2 underline"
+                  onClick={() => {
+                    void sessionsQuery.refetch();
+                    void legacyWorkoutsQuery.refetch();
+                  }}
+                >
+                  Try again
+                </button>
               </p>
             )}
           </Card>

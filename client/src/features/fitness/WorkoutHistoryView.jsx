@@ -304,6 +304,7 @@ export default function WorkoutHistoryView({
   sessions,
   skippedDays,
   weightUnit,
+  isTodayCompleted = false,
   onDeleteProgress,
   onRepeatStarted,
 }) {
@@ -396,6 +397,11 @@ export default function WorkoutHistoryView({
 
   return (
     <section className="space-y-4">
+      {isTodayCompleted && (
+        <p role="status" className="rounded-lg border border-[var(--color-line)] bg-[var(--color-surface)] p-3 text-sm text-[var(--color-muted)]">
+          You completed today’s workout. You can start another one tomorrow.
+        </p>
+      )}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="text-xl font-semibold text-white">Workout history</h2>
@@ -517,7 +523,7 @@ export default function WorkoutHistoryView({
                           type="button"
                           size="sm"
                           variant="ghost"
-                          disabled={repeatMutation.isPending}
+                          disabled={repeatMutation.isPending || isTodayCompleted}
                           onClick={() => repeatMutation.mutate({ sourceSessionId: sessionId, weightUnit })}
                         >
                           Repeat

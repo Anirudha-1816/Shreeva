@@ -240,6 +240,41 @@ const conflictForActiveSession = () => (
   new ApiError(409, 'Another workout is already in progress')
 );
 
+const hasCompletedWorkoutToday = async (userId, timeZone, now = new Date()) => {
+  const earliestRelevantDate = new Date(now);
+  earliestRelevantDate.setUTCHours(0, 0, 0, 0);
+  earliestRelevantDate.setUTCDate(earliestRelevantDate.getUTCDate() - 1);
+  const todayKey = getDateKeyInTimeZone(now, timeZone);
+  const [completedSession, legacyWorkout] = await Promise.all([
+    WorkoutLog.findOne(
+      {
+        userId,
+        ...SESSION_RECORD,
+        status: 'completed',
+        endedAt: { $gte: earliestRelevantDate, $lte: now },
+      },
+      null,
+      { sort: { endedAt: -1 } }
+    ),
+    WorkoutLog.findOne(
+      {
+        userId,
+        recordType: { $ne: 'session' },
+        workoutDate: { $gte: earliestRelevantDate, $lte: now },
+      },
+      null,
+      { sort: { workoutDate: -1 } }
+    ),
+  ]);
+  const completedAt = completedSession?.endedAt || completedSession?.startedAt;
+  const legacyWorkoutAt = legacyWorkout?.workoutDate;
+
+  return Boolean(
+    (completedAt && getDateKeyInTimeZone(completedAt, timeZone) === todayKey)
+    || (legacyWorkoutAt && getDateKeyInTimeZone(legacyWorkoutAt, timeZone) === todayKey)
+  );
+};
+
 export const startWorkoutSession = async (userId, data) => {
   const existing = await findSession(userId, data.sessionId);
   if (existing) {
@@ -251,6 +286,10 @@ export const startWorkoutSession = async (userId, data) => {
   if (active) throw conflictForActiveSession();
 
   const now = new Date();
+  if (await hasCompletedWorkoutToday(userId, data.timeZone || 'UTC', now)) {
+    throw new ApiError(409, 'You already completed today’s workout');
+  }
+
   const sessionData = {
     recordType: 'session',
     userId,

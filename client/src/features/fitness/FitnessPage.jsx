@@ -12,6 +12,7 @@ import WorkoutSplitsView from './WorkoutSplitsView';
 import WorkoutHistoryView from './WorkoutHistoryView';
 import WorkoutTodaySummary from './WorkoutTodaySummary';
 import { clearWorkoutSessionDrafts } from './workoutSessionDraftStore';
+import { hasCompletedWorkoutToday } from './workoutDayStatus';
 
 const getLocalDateKey = (dateValue) => {
   const date = new Date(dateValue);
@@ -81,6 +82,11 @@ export default function FitnessPage() {
   const activeSplitDay = activeSplit?.days.find((day) => day.day === todayDay);
   const todayWorkoutStatus = skippedDays.find((status) => status.dateKey === todayDateKey);
   const isTodaySkipped = todayWorkoutStatus?.status === 'skipped';
+  const completedWorkoutToday = hasCompletedWorkoutToday({
+    sessions: savedSessions,
+    legacyWorkouts: allWorkouts,
+    timeZone,
+  });
 
   const { data: settings, error: settingsError, refetch: refetchSettings } = useQuery({
     queryKey: ['settings'],
@@ -220,7 +226,7 @@ export default function FitnessPage() {
           ) : activeSplit && activeSplitDay?.isRest ? (
             <Card className="p-4">
               <p className="text-sm text-[var(--color-muted)]">
-                Recovery day on {activeSplit.name}. You can still start an empty workout.
+                Recovery day on {activeSplit.name}.
               </p>
             </Card>
           ) : null}
@@ -285,6 +291,7 @@ export default function FitnessPage() {
               sessions={savedSessions}
               skippedDays={skippedDays}
               weightUnit={weightUnit}
+              isTodayCompleted={completedWorkoutToday}
               onDeleteProgress={() => setConfirmDeleteProgress(true)}
               onRepeatStarted={() => setTab('workouts')}
             />

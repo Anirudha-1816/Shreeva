@@ -108,6 +108,65 @@ test('empty workouts can start without an active workout plan', async () => {
   }
 });
 
+test('a completed workout prevents starting another workout on the same local day', async () => {
+  const originalFindOne = WorkoutLog.findOne;
+  const originalCreate = WorkoutLog.create;
+  const userId = new mongoose.Types.ObjectId();
+  let created = false;
+  WorkoutLog.findOne = async (filter) => {
+    if (filter.status === 'completed') {
+      return { status: 'completed', endedAt: new Date() };
+    }
+    return null;
+  };
+  WorkoutLog.create = async () => {
+    created = true;
+  };
+
+  try {
+    await assert.rejects(
+      startWorkoutSession(userId, {
+        sessionId: '5b3da254-1ac2-4c7e-a78f-0c30d2b37c29',
+        mode: 'empty',
+        weightUnit: 'kg',
+        timeZone: 'UTC',
+      }),
+      (error) => error.statusCode === 409 && error.message.includes('completed today')
+    );
+    assert.equal(created, false);
+  } finally {
+    WorkoutLog.findOne = originalFindOne;
+    WorkoutLog.create = originalCreate;
+  }
+});
+
+test('a workout completed on a previous local day does not block a new workout', async () => {
+  const originalFindOne = WorkoutLog.findOne;
+  const originalCreate = WorkoutLog.create;
+  const userId = new mongoose.Types.ObjectId();
+  const yesterday = new Date(Date.now() - 24 * 60 * 60 * 1000);
+  WorkoutLog.findOne = async (filter) => {
+    if (filter.status === 'completed') {
+      return { status: 'completed', endedAt: yesterday };
+    }
+    return null;
+  };
+  WorkoutLog.create = async (document) => document;
+
+  try {
+    const session = await startWorkoutSession(userId, {
+      sessionId: '6c3da254-1ac2-4c7e-a78f-0c30d2b37c29',
+      mode: 'empty',
+      weightUnit: 'kg',
+      timeZone: 'UTC',
+    });
+    assert.equal(session.status, 'in_progress');
+  } finally {
+    WorkoutLog.findOne = originalFindOne;
+    WorkoutLog.create = originalCreate;
+  }
+});
+
 test('planned workouts require a split owned by the user and marked active', async () => {
   const originalFindOne = WorkoutLog.findOne;
   const originalSplitFindOne = WorkoutSplit.findOne;
