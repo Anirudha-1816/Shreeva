@@ -281,6 +281,17 @@ export default function WorkoutSplitsView() {
             )}
           </Card>
         ))}
+        <ConfirmModal
+          isOpen={activationTarget?.type === 'predefined'}
+          title="Change your active training plan?"
+          message={activationTarget
+            ? `Set “${activationTarget.name}” as your active plan?${activePlan && activationTarget.id !== activePlan._id ? ` This will replace “${activePlan.name}”.` : ''}`
+            : ''}
+          confirmText="Change plan"
+          onConfirm={confirmPlanChange}
+          onCancel={() => setActivationTarget(null)}
+          loading={usePredefinedMutation.isPending}
+        />
       </section>
     );
   }
