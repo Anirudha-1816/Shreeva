@@ -183,15 +183,15 @@ export default function DashboardLayout() {
               to="/app/dashboard"
               className="sidebar-brand flex min-w-0 items-center gap-2 text-sm font-bold tracking-tight text-white no-underline"
               onClick={closeSidebar}
-              aria-label="SHEEVA home"
+              aria-label="Shreeva home"
             >
               <img
-                src="/icons/focus-tower-symbol.svg"
+                src="/icons/apple-touch-icon.png"
                 alt=""
                 aria-hidden="true"
                 className="h-7 w-7 shrink-0 object-contain"
               />
-              <span className="sidebar-brand-word">SHEEVA</span>
+              <span className="sidebar-brand-word">Shreeva</span>
             </NavLink>
 
           </div>
@@ -295,7 +295,7 @@ export default function DashboardLayout() {
             </button>
             <div className="app-topbar-page">
               {currentModule && <Icon name={currentModule.icon} size={16} />}
-              <span className="truncate">{currentModule?.label || 'SHEEVA'}</span>
+              <span className="truncate">{currentModule?.label || 'Shreeva'}</span>
               <span className="app-topbar-private"><span aria-hidden="true">·</span> Private</span>
             </div>
           </div>
@@ -314,7 +314,7 @@ export default function DashboardLayout() {
               <Icon name="menu" />
             </button>
             <NavLink to="/app/dashboard" className="text-sm font-bold tracking-tight text-white no-underline">
-              SHEEVA
+              Shreeva
             </NavLink>
             <span className="w-[30px]" aria-hidden="true" />
           </div>

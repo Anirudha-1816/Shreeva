@@ -1,4 +1,4 @@
-// Controls a prompted service-worker update so SHEEVA never reloads by itself.
+// Controls a prompted service-worker update so Shreeva never reloads by itself.
 import { useEffect, useState } from 'react';
 import { registerSW } from 'virtual:pwa-register';
 

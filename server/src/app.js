@@ -89,7 +89,7 @@ app.get('/api/v1/landing/quote', (req, res) => {
     success: true,
     data: {
       quote: "Show up. Finish what you start.",
-      author: "SHEEVA Philosophy",
+      author: "Shreeva Philosophy",
       supportingText: "Discipline is choosing between what you want now and what you want most."
     }
   });

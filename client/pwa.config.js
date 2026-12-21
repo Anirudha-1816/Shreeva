@@ -1,4 +1,4 @@
-// Builds the SHEEVA PWA manifest and Workbox rules in one place.
+// Builds the Shreeva PWA manifest and Workbox rules in one place.
 // vite.config.js imports this file so PWA behavior stays easy to review.
 export function createPwaConfig() {
   return {
@@ -8,9 +8,9 @@ export function createPwaConfig() {
     injectRegister: 'auto',
     manifest: {
       // Full install name.
-      name: 'SHEEVA',
+      name: 'Shreeva',
       // Name used by the installed-app launcher.
-      short_name: 'SHEEVA',
+      short_name: 'Shreeva',
       // Description shown in install surfaces.
       description: 'Manage Your Life. Master Your Habits. Level Up Yourself.',
       // Stable PWA identity.

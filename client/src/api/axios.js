@@ -2,7 +2,8 @@ import axios, { AxiosError } from 'axios';
 import { getApiErrorMessage } from './response';
 
 const API_BASE_URL = (
-  import.meta.env.VITE_API_URL || 'https://shreeva-2.onrender.com'
+  import.meta.env.VITE_API_URL || 'https://shreeva-2.onrender.com',
+  'http://localhost:5173'
 )
   .replace(/\/+$/, '')
   .replace(/\/api\/v1$/, '') + '/api/v1';

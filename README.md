@@ -1,8 +1,8 @@
-# SHEEVA - Personal Life Operating System
+# Shreeva - Personal Life Operating System
 
 **Manage Your Life. Master Your Habits. Level Up Yourself.**
 
-SHEEVA is a MERN Progressive Web App for tracking daily activities, personal goals, and progress. The backend contains APIs for the listed modules; the current client UI is still partial and is not yet a complete production release.
+Shreeva is a MERN Progressive Web App for tracking daily activities, personal goals, and progress. The backend contains APIs for the listed modules; the current client UI is still partial and is not yet a complete production release.
 
 ## Features
 
@@ -137,7 +137,7 @@ See `deploy/nginx.conf` for the complete configuration.
 
 ## PWA Support
 
-SHEEVA is a Progressive Web App:
+Shreeva is a Progressive Web App:
 - Installable from browser
 - App shell and static build assets cached for instant loading
 - Authenticated API responses are not cached for offline use

@@ -1,4 +1,4 @@
-// Provides the install action wherever SHEEVA's user menu or Settings appears.
+// Provides the install action wherever Shreeva's user menu or Settings appears.
 import { usePwaInstall } from './usePwaInstall.js';
 
 // Purpose: render one install button and hide it when the app is already installed.
@@ -13,7 +13,7 @@ export function InstallMenuItem({ className = '' }) {
       onClick={install}
       className={className}
     >
-      Install SHEEVA
+      Install Shreeva
     </button>
   );
 }

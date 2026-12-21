@@ -1,6 +1,6 @@
-# SHEEVA PWA
+# Shreeva PWA
 
-SHEEVA uses vite-plugin-pwa and Workbox for app-shell installation and offline opening.
+Shreeva uses vite-plugin-pwa and Workbox for app-shell installation and offline opening.
 The `/api` routes are always network-only, so private account data and photos are never cached.
 Updates are prompted because automatic reloads can interrupt an active workout.
 
@@ -16,7 +16,7 @@ For a real phone, serve the HTTPS build on a public address. Safari installs thr
 
 ## Replace placeholders
 
-These app icons are rendered from the supplied SHEEVA focus-tower symbol:
+These app icons are rendered from the supplied Shreeva focus-tower symbol:
 
 - `public/favicon.ico`
 - `public/icons/icon-192.png`
@@ -30,5 +30,5 @@ from that source when the logo changes; keep the maskable mark inside the center
 ## Update delivery
 
 The app checks for a service-worker update at startup and every hour.
-When a worker waits, SHEEVA shows "New version available".
+When a worker waits, Shreeva shows "New version available".
 No update reload happens until the user presses "Update".
