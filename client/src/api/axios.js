@@ -1,11 +1,12 @@
 import axios, { AxiosError } from 'axios';
 import { getApiErrorMessage } from './response';
 
-const API_BASE_URL = (
-  import.meta.env.VITE_API_URL || 'http://localhost:1816'
-)
-  .replace(/\/+$/, '')
-  .replace(/\/api\/v1$/, '') + '/api/v1';
+const configuredApiUrl = import.meta.env.DEV
+  ? ''
+  : (import.meta.env.VITE_API_URL || '');
+const API_BASE_URL = configuredApiUrl
+  ? `${configuredApiUrl.replace(/\/+$/, '').replace(/\/api\/v1$/, '')}/api/v1`
+  : '/api/v1';
 
 const api = axios.create({
   baseURL: API_BASE_URL,

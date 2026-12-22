@@ -96,6 +96,19 @@ test('refresh cookies are persistent, HTTP-only, host-only by default, and envir
   assert.equal(REFRESH_TOKEN_TTL_MS, 30 * 24 * 60 * 60 * 1000);
 });
 
+test('session ID uniqueness excludes legacy refresh records without a session ID', () => {
+  const [sessionIdIndex] = RefreshToken.schema.indexes().filter(
+    ([fields]) => Object.hasOwn(fields, 'sessionId')
+  );
+  assert.deepEqual(sessionIdIndex, [
+    { sessionId: 1 },
+    {
+      unique: true,
+      partialFilterExpression: { sessionId: { $type: 'string' } },
+    },
+  ]);
+});
+
 test('refresh rejects requests from untrusted origins', async () => {
   const server = await listen();
   try {
