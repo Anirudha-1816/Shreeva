@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, useRef, useCallback } from 'react';
-import api, { getAccessToken, setAccessToken } from '../../api/axios';
+import api, { refreshAccessSession, setAccessToken } from '../../api/axios';
 
 const AuthContext = createContext();
 
@@ -30,14 +30,8 @@ export function AuthProvider({ children }) {
     hasCheckedAuth.current = true;
 
     try {
-      if (!getAccessToken()) {
-        setUser(null);
-        setAuthCheckError(false);
-        return;
-      }
-
-      const res = await api.get('/auth/me');
-      setUser(res.data.data);
+      const session = await refreshAccessSession();
+      setUser(session.user);
       setAuthCheckError(false);
     } catch (err) {
       if (err.response?.status === 401) {
@@ -80,19 +74,20 @@ export function AuthProvider({ children }) {
   };
 
   const logout = async () => {
-    try {
-      await api.post('/auth/logout');
-    } finally {
-      setAccessToken(null);
-      setUser(null);
-      hasCheckedAuth.current = false;
-      setAuthCheckError(false);
-    }
+    await api.post('/auth/logout');
+    setAccessToken(null);
+    setUser(null);
+    hasCheckedAuth.current = false;
+    setAuthCheckError(false);
+  };
+
+  const updateUser = (updates) => {
+    setUser((currentUser) => (currentUser ? { ...currentUser, ...updates } : currentUser));
   };
 
   // Expose only what's needed - checkAuth is internal, not for consumers
   return (
-    <AuthContext.Provider value={{ user, loading, authCheckError, retryAuth, login, signup, logout }}>
+    <AuthContext.Provider value={{ user, loading, authCheckError, retryAuth, login, signup, logout, updateUser }}>
       {children}
     </AuthContext.Provider>
   );

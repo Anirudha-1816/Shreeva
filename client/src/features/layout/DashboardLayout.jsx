@@ -5,6 +5,7 @@ import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
 import { settingsApi } from '../../api';
 import { ConfirmModal } from '../../Components/ConfirmModal';
+import { ProfileAvatar } from '../../Components/ProfileAvatar';
 import { InstallMenuItem } from '../../pwa/InstallMenuItem.jsx';
 
 const ICONS = {
@@ -150,7 +151,6 @@ export default function DashboardLayout() {
 
   const modules = NAV_GROUPS.flatMap((group) => group.modules);
   const currentModule = [...modules, SETTINGS_MODULE].find((module) => module.path === location.pathname);
-  const initials = user?.fullName?.trim()?.charAt(0)?.toUpperCase() || 'U';
 
   if (loading) {
     return (
@@ -253,9 +253,7 @@ export default function DashboardLayout() {
               </NavLink>
             )}
             <div className="mb-2 flex min-w-0 items-center gap-2 px-1">
-              <div className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-[var(--color-accent)]/15 text-xs font-semibold text-[var(--color-accent)]">
-                {initials}
-              </div>
+              <ProfileAvatar user={user} className="h-8 w-8 text-xs" />
               <div className="sidebar-user-copy min-w-0 flex-1">
                 <p className="truncate text-xs font-medium text-white">{user?.fullName}</p>
                 <p className="truncate text-[11px] text-[var(--color-muted)]">{user?.email}</p>

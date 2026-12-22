@@ -2,6 +2,7 @@ import { UserXp } from '../../gamification/models/userXp.model.js';
 import { User } from '../../auth/models/user.model.js';
 import { UserSettings } from '../../settings/models/userSettings.model.js';
 import { XpEvent } from '../../gamification/models/xpEvent.model.js';
+import { getProfilePhoto } from '../../auth/services/profilePhotoService.js';
 import { ApiError } from '../../../utils/ApiError.js';
 import { startOfUtcDay } from '../../../utils/date.js';
 
@@ -77,7 +78,7 @@ export const getLeaderboard = async (period = 'all_time', page = 1, limit = 20) 
   const totals = await getPeriodTotals(period, settings.map((setting) => setting.userId));
   const pageTotals = totals.slice(skip, skip + safeLimit);
   const users = await User.find({ _id: { $in: pageTotals.map((item) => item.userId) } })
-    .select('displayName fullName')
+    .select('displayName fullName profilePhoto.uploadedAt')
     .lean();
   const usersById = new Map(users.map((user) => [user._id.toString(), user]));
 
@@ -87,11 +88,20 @@ export const getLeaderboard = async (period = 'all_time', page = 1, limit = 20) 
     const setting = settingsByUserId.get(id);
     return {
       rank: skip + index + 1,
+      userId: id,
       displayName: setting?.displayName || user?.displayName || user?.fullName || 'Anonymous',
+      hasProfilePhoto: Boolean(user?.profilePhoto?.uploadedAt),
+      profilePhotoUpdatedAt: user?.profilePhoto?.uploadedAt || null,
       level: item.level,
       xp: item.xp,
     };
   });
+};
+
+export const getLeaderboardProfilePhoto = async (userId) => {
+  const setting = await UserSettings.findOne({ userId }).select('leaderboardVisibility').lean();
+  if (!setting?.leaderboardVisibility) throw new ApiError(404, 'Profile photo not found.');
+  return getProfilePhoto(userId);
 };
 
 export const getUserRanking = async (userId, period = 'all_time') => {

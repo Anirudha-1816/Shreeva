@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
 import { User } from '../../auth/models/user.model.js';
+import { RefreshToken } from '../../auth/models/refreshToken.model.js';
 import { UserSettings } from '../models/userSettings.model.js';
 import { Task } from '../../tasks/models/task.model.js';
 import { Habit } from '../../habits/models/habit.model.js';
@@ -153,6 +154,7 @@ export const deleteAccount = async (userId) => {
       for (const model of Object.values(USER_DATA_MODELS)) {
         await model.deleteMany({ userId }, { session });
       }
+      await RefreshToken.deleteMany({ userId }, { session });
       const userDeletion = await User.deleteOne({ _id: userId }, { session });
       if (!userDeletion.deletedCount) throw new ApiError(404, 'User not found');
     });

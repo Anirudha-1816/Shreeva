@@ -5,6 +5,7 @@ import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
 import { errorHandler } from './middleware/errorHandler.js';
 import { ApiError } from './utils/ApiError.js';
+import { isTrustedClientOrigin } from './config/clientOrigins.js';
 import authRoutes from './modules/auth/routes/auth.routes.js';
 import taskRoutes from './modules/tasks/routes/task.routes.js';
 import habitRoutes from './modules/habits/routes/habit.routes.js';
@@ -27,13 +28,12 @@ dotenv.config();
 const app = express();
 
 // Security middleware
-
 app.use(helmet());
-app.use(cors({
-  origin: process.env.CLIENT_URL || 'https://shreeva-ruddy.vercel.app',
-  exposedHeaders: ['Retry-After'],
-}));
-
+  app.use(cors({
+    origin: (origin, callback) => callback(null, origin ? isTrustedClientOrigin(origin) : false),
+    credentials: true,
+    exposedHeaders: ['Retry-After'],
+  }));
 
 app.get('/api/health', (req, res) => {
   res.status(200).json({ success: true, status: 'UP', timestamp: new Date().toISOString() });

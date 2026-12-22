@@ -29,7 +29,7 @@ Shreeva is a MERN Progressive Web App for tracking daily activities, personal go
 | Animation | Framer Motion |
 | Backend | Node.js, Express |
 | Database | MongoDB + Mongoose |
-| Auth | 15-minute JWT access tokens held in tab-scoped session storage and sent as Bearer authorization |
+| Auth | 15-minute in-memory JWT access tokens and rotating 30-day refresh tokens in HTTP-only cookies |
 | Appearance | Light/dark theme toggle in Settings; preference persists in the browser |
 | Finance | Indian rupees (INR) only |
 
@@ -57,8 +57,8 @@ npm install
 # Create server/.env from server/.env.example
 # On PowerShell:
 Copy-Item ..\server\.env.example ..\server\.env
-# Configure MongoDB before starting the backend. Development generates an
-# ephemeral JWT access secret if blank; set a unique secret in production.
+# Configure MongoDB before starting the backend. Development generates
+# ephemeral JWT secrets if blank; set both unique secrets in production.
 ```
 
 ## Environment Variables
@@ -67,16 +67,20 @@ Copy-Item ..\server\.env.example ..\server\.env
 # Required
 MONGO_URI=mongodb://localhost:27017/sheeva
 JWT_ACCESS_SECRET=<unique-random-secret-at-least-32-characters>
+JWT_REFRESH_SECRET=<different-unique-random-secret-at-least-32-characters>
 
 # Optional
 PORT=5000
 CLIENT_URL=http://localhost:5173
+CLIENT_URLS=
 NODE_ENV=development
+AUTH_COOKIE_SAME_SITE=
+AUTH_COOKIE_DOMAIN=
 ```
 
-For production, set the backend `CLIENT_URL` to the exact Vercel frontend origin (without a trailing slash) and `NODE_ENV=production`. Set Vercel's `VITE_API_URL` to the HTTPS Render backend origin if it differs from the default; the client adds `/api/v1`. Use HTTPS for all production API traffic. The backend's single `CLIENT_URL` setting allows one frontend origin, so Vercel preview origins need to be configured separately before use.
+For production, set `CLIENT_URL` to the exact frontend origin and `CLIENT_URLS` to any additional trusted origins as a comma-separated list. Set both JWT secrets to different random values of at least 32 characters, `NODE_ENV=production`, and use HTTPS. The refresh cookie defaults to `SameSite=None; Secure` for cross-site deployments; set `AUTH_COOKIE_SAME_SITE=lax` when the frontend and API are same-site. `AUTH_COOKIE_DOMAIN` is optional; leave it unset for a safer host-only cookie unless both services need a shared parent domain. Set Vercel's `VITE_API_URL` to the HTTPS API origin; the client adds `/api/v1`.
 
-The client restores the tab-scoped access token on reload and validates it through `/api/v1/auth/me`. The token remains a Bearer header, expires after 15 minutes, and is cleared on logout or an invalid-session response; authentication does not use cookies.
+The client restores authentication at startup by calling `/api/v1/auth/refresh`. The server rotates the refresh token stored in the HTTP-only cookie and returns a short-lived access token, held only in JavaScript memory and sent as a Bearer header. Refresh tokens are hashed in MongoDB and are never returned to JavaScript. Development secrets are ephemeral when left blank, so a backend restart invalidates development sessions; configure stable secrets to avoid that. Browsers that block third-party cookies may require serving the frontend and API on the same site.
 
 ## Running locally
 
@@ -99,6 +103,7 @@ The API is available at `http://localhost:5000/api/v1/`:
 - `POST /api/v1/auth/signup` - Create account
 - `POST /api/v1/auth/login` - Login
 - `POST /api/v1/auth/logout` - Logout
+- `POST /api/v1/auth/refresh` - Rotate the refresh cookie and issue a new access token
 - `GET /api/v1/auth/me` - Get current user
 - `GET /api/v1/tasks` - Get tasks (supports filtering)
 - `POST /api/v1/tasks` - Create task
@@ -119,7 +124,7 @@ cd server
 npm test
 ```
 
-The server test suite currently contains focused unit tests; API and browser end-to-end flows still need coverage.
+The server test suite includes focused unit and HTTP-level authentication tests; full browser end-to-end flows still need coverage.
 
 ## Production Deployment
 
@@ -149,8 +154,9 @@ Shreeva is a Progressive Web App:
 ## Security Features
 
 - bcrypt password hashing (cost 12)
-- HTTP-only, Secure, SameSite=Strict cookies
-- SameSite cookie restrictions and same-origin JSON requests
+- HTTP-only refresh cookies with environment-aware Secure and SameSite settings
+- Rotating refresh tokens stored only as hashes
+- Trusted-origin checks and credentialed CORS allowlisting
 - Rate limiting on authentication endpoints
 - Rejection of MongoDB operator and dotted input keys
 - Helmet headers

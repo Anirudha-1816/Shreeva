@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { leaderboardApi } from '../../api';
 import { getApiErrorMessage } from '../../api/response';
+import { ProfileAvatar } from '../../Components/ProfileAvatar';
 import { CountFooter, NotionTable, TableHeader } from '../../Components/Notion';
 
 export default function LeaderboardPage() {
@@ -45,6 +46,16 @@ export default function LeaderboardPage() {
               <li key={entry.rank} className="flex items-center justify-between gap-3 rounded-[var(--radius-control)] border border-[var(--color-line)] p-3">
                 <div className="flex min-w-0 items-center gap-3">
                   <span className="w-8 shrink-0 text-sm font-semibold tabular-nums text-[var(--color-muted)]">#{entry.rank}</span>
+                  <ProfileAvatar
+                    user={{
+                      userId: entry.userId,
+                      displayName: entry.displayName,
+                      profilePhoto: { uploadedAt: entry.profilePhotoUpdatedAt },
+                    }}
+                    hasPhoto={entry.hasProfilePhoto}
+                    loadPhoto={() => leaderboardApi.getProfilePhotoBlob(entry.userId)}
+                    className="h-10 w-10 text-sm"
+                  />
                   <div className="min-w-0">
                     <p className="break-words text-sm font-medium text-[var(--color-text)]">{entry.displayName}</p>
                     <p className="mt-1 text-xs text-[var(--color-accent)]">Level {entry.level}</p>
@@ -69,7 +80,21 @@ export default function LeaderboardPage() {
                 {leaderboard.map((entry) => (
                   <tr key={entry.rank} className="h-[46px] border-b border-[var(--color-line)] hover:bg-[var(--color-hover)]">
                     <td className="px-3 py-2 text-sm font-medium text-[var(--color-text)]">{entry.rank}</td>
-                    <td className="px-3 py-2 text-sm font-medium text-[var(--color-text)]">{entry.displayName}</td>
+                    <td className="px-3 py-2">
+                      <div className="flex items-center gap-3">
+                        <ProfileAvatar
+                          user={{
+                            userId: entry.userId,
+                            displayName: entry.displayName,
+                            profilePhoto: { uploadedAt: entry.profilePhotoUpdatedAt },
+                          }}
+                          hasPhoto={entry.hasProfilePhoto}
+                          loadPhoto={() => leaderboardApi.getProfilePhotoBlob(entry.userId)}
+                          className="h-8 w-8 text-xs"
+                        />
+                        <span className="text-sm font-medium text-[var(--color-text)]">{entry.displayName}</span>
+                      </div>
+                    </td>
                     <td className="px-3 py-2 text-sm text-[var(--color-accent)]">{entry.level}</td>
                     <td className="px-3 py-2 text-right text-sm tabular-nums text-[var(--color-text)]">{entry.xp.toLocaleString()}</td>
                   </tr>

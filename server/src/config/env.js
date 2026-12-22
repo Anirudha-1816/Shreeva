@@ -4,6 +4,8 @@ dotenv.config();
 
 const isDevelopment = process.env.NODE_ENV !== 'production';
 const generatedSecrets = [];
+const isProduction = !isDevelopment;
+const cookieSameSite = (process.env.AUTH_COOKIE_SAME_SITE || (isProduction ? 'none' : 'lax')).toLowerCase();
 
 const getJwtSecret = (name) => {
   const configuredSecret = process.env[name];
@@ -20,7 +22,11 @@ export const env = {
   MONGO_URI: process.env.MONGO_URI || process.env.MONGO_DB_URL,
   CLIENT_URL: process.env.CLIENT_URL || 'http://localhost:5173',
   JWT_ACCESS_SECRET: getJwtSecret('JWT_ACCESS_SECRET'),
+  JWT_REFRESH_SECRET: getJwtSecret('JWT_REFRESH_SECRET'),
   JWT_ACCESS_EXPIRY: '15m',
+  JWT_REFRESH_EXPIRY: '30d',
+  AUTH_COOKIE_SAME_SITE: cookieSameSite,
+  AUTH_COOKIE_DOMAIN: process.env.AUTH_COOKIE_DOMAIN?.trim() || undefined,
   BCRYPT_COST: 12,
 };
 
@@ -46,15 +52,35 @@ export function validateEnv() {
     );
   }
 
-  const accessSecret = env.JWT_ACCESS_SECRET;
-  if (accessSecret && accessSecret.length < 32) {
-    throw new Error('JWT_ACCESS_SECRET must be at least 32 characters long');
-  }
-  if (accessSecret && /^(your_|change_me|replace_me)/i.test(accessSecret)) {
-    throw new Error('JWT_ACCESS_SECRET must be replaced with a unique random value');
+  for (const [name, secret] of [
+    ['JWT_ACCESS_SECRET', env.JWT_ACCESS_SECRET],
+    ['JWT_REFRESH_SECRET', env.JWT_REFRESH_SECRET],
+  ]) {
+    if (secret && secret.length < 32) {
+      throw new Error(`${name} must be at least 32 characters long`);
+    }
+    if (secret && /^(your_|change_me|replace_me)/i.test(secret)) {
+      throw new Error(`${name} must be replaced with a unique random value`);
+    }
   }
 
-  if (!isDevelopment && !accessSecret) {
+  if (isProduction && !env.JWT_ACCESS_SECRET) {
     throw new Error('JWT_ACCESS_SECRET is required in production');
+  }
+  if (isProduction && !env.JWT_REFRESH_SECRET) {
+    throw new Error('JWT_REFRESH_SECRET is required in production');
+  }
+  if (
+    isProduction
+    && env.JWT_ACCESS_SECRET
+    && env.JWT_ACCESS_SECRET === env.JWT_REFRESH_SECRET
+  ) {
+    throw new Error('JWT_ACCESS_SECRET and JWT_REFRESH_SECRET must be different values');
+  }
+  if (!['lax', 'strict', 'none'].includes(env.AUTH_COOKIE_SAME_SITE)) {
+    throw new Error('AUTH_COOKIE_SAME_SITE must be lax, strict, or none');
+  }
+  if (env.AUTH_COOKIE_SAME_SITE === 'none' && !isProduction) {
+    throw new Error('AUTH_COOKIE_SAME_SITE=none requires NODE_ENV=production and HTTPS');
   }
 }

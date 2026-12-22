@@ -7,6 +7,18 @@ export const authApi = {
   signup: (data) => api.post('/auth/signup', data),
   logout: () => api.post('/auth/logout'),
   me: () => api.get('/auth/me'),
+  uploadProfilePhoto: (file) => {
+    const formData = new FormData();
+    formData.append('photo', file);
+    return api.put('/auth/me/profile-photo', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    }).then((response) => response.data.data.profilePhoto);
+  },
+  getProfilePhotoBlob: (config = {}) => api.get('/auth/me/profile-photo', {
+    ...config,
+    responseType: 'blob',
+    headers: { ...config.headers, 'Cache-Control': 'no-store' },
+  }).then((response) => response.data),
 };
 
 // ==================== DASHBOARD ====================
@@ -212,6 +224,14 @@ export const reviewsApi = {
 export const leaderboardApi = {
   getLeaderboard: (params = {}, config = {}) => apiRequest(api.get('/leaderboard', { ...config, params })),
   getUserRanking: (period = 'all_time', config = {}) => apiRequest(api.get('/leaderboard/me', { ...config, params: { period } })),
+  getProfilePhotoBlob: (userId, config = {}) => api.get(
+    `/leaderboard/users/${userId}/profile-photo`,
+    {
+      ...config,
+      responseType: 'blob',
+      headers: { ...config.headers, 'Cache-Control': 'no-store' },
+    }
+  ).then((response) => response.data),
 };
 
 // ==================== SETTINGS ====================

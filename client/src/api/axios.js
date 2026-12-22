@@ -1,6 +1,5 @@
 import axios, { AxiosError } from 'axios';
 import { getApiErrorMessage } from './response';
-import { readAccessToken, writeAccessToken } from './accessTokenStorage';
 
 const API_BASE_URL = (
   import.meta.env.VITE_API_URL || 'http://localhost:1816'
@@ -10,23 +9,23 @@ const API_BASE_URL = (
 
 const api = axios.create({
   baseURL: API_BASE_URL,
+  withCredentials: true,
   headers: {
     'Content-Type': 'application/json',
   },
 });
 
-let accessToken = readAccessToken();
+let accessToken = null;
+let refreshPromise = null;
 const rateLimitCooldowns = new Map();
 
 export const setAccessToken = (token) => {
   accessToken = token || null;
-  writeAccessToken(accessToken);
 };
-
-export const getAccessToken = () => accessToken;
 
 const getRateLimitScope = (url = '') => {
   const path = getApiPath(url);
+  if (/^auth\/refresh(\/|$)/.test(path)) return 'auth-refresh';
   if (/^auth\/(login|signup|logout)(\/|$)/.test(path)) return 'auth-mutations';
   if (/^auth\/me(\/|$)/.test(path)) return 'auth-read';
   return 'api';
@@ -46,6 +45,39 @@ const getRetryAfterMs = (headers) => {
     ? Date.now() + seconds * 1000
     : Date.parse(value);
   return Number.isFinite(retryAt) ? Math.max(0, retryAt - Date.now()) : 0;
+};
+
+const isAuthEndpoint = (url = '') => (
+  /^auth\/(login|signup|logout|refresh)(\/|$)/.test(getApiPath(url))
+);
+
+const requestRefreshSession = async () => {
+  const response = await axios.post(`${API_BASE_URL}/auth/refresh`, {}, {
+    withCredentials: true,
+    headers: { 'Content-Type': 'application/json' },
+  });
+  const session = response.data?.data;
+  if (!session?.accessToken || !session?.user) {
+    throw new Error('The session refresh response did not include a valid session.');
+  }
+  setAccessToken(session.accessToken);
+  return session;
+};
+
+export const refreshAccessSession = () => {
+  if (!refreshPromise) {
+    const request = () => requestRefreshSession();
+    const requestWithLock = () => (
+      typeof navigator !== 'undefined' && navigator.locks?.request
+        ? navigator.locks.request('shreeva-refresh-token', request)
+        : request()
+    );
+    refreshPromise = requestWithLock()
+      .finally(() => {
+        refreshPromise = null;
+      });
+  }
+  return refreshPromise;
 };
 
 api.interceptors.request.use((config) => {
@@ -91,9 +123,26 @@ api.interceptors.response.use(
       error.message = error.response.data.message;
     }
 
-    const requestPath = getApiPath(error.config?.url || '');
-    const isCredentialSubmission = /^auth\/(login|signup)(\/|$)/.test(requestPath);
-    if (error.response?.status === 401 && !isCredentialSubmission) {
+    if (error.response?.status === 401 && !isAuthEndpoint(error.config?.url)) {
+      const requestConfig = error.config;
+      if (requestConfig && !requestConfig._authRetried) {
+        requestConfig._authRetried = true;
+        try {
+          const session = await refreshAccessSession();
+          const token = session.accessToken;
+          requestConfig.headers.Authorization = `Bearer ${token}`;
+          return api(requestConfig);
+        } catch (refreshError) {
+          if (refreshError.response?.status === 401) {
+            setAccessToken(null);
+            if (typeof window !== 'undefined') {
+              window.dispatchEvent(new Event('shreeva:unauthorized'));
+            }
+          }
+          return Promise.reject(refreshError);
+        }
+      }
+
       setAccessToken(null);
       if (typeof window !== 'undefined') {
         window.dispatchEvent(new Event('shreeva:unauthorized'));

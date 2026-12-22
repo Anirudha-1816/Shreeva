@@ -10,6 +10,8 @@ export function ConfirmModal({
   onConfirm,
   onCancel,
   loading = false,
+  error,
+  confirmVariant = 'danger',
 }) {
   const dialogRef = useDialogFocus(isOpen, onCancel);
 
@@ -31,13 +33,14 @@ export function ConfirmModal({
         tabIndex={-1}
         className="max-h-[calc(100dvh-env(safe-area-inset-top)-env(safe-area-inset-bottom))] w-full max-w-md overflow-y-auto rounded-t-xl border border-[var(--color-line)] bg-[var(--color-surface)] p-5 pb-[max(20px,env(safe-area-inset-bottom))] shadow-2xl sm:rounded-xl sm:p-6"
       >
-        <h2 id="confirm-modal-title" className="text-lg font-semibold text-white">{title}</h2>
+        <h2 id="confirm-modal-title" className="text-lg font-semibold text-[var(--color-text)]">{title}</h2>
         <p id="confirm-modal-message" className="mt-2 text-sm text-[var(--color-muted)]">{message}</p>
+        {error && <p role="alert" className="mt-3 text-sm text-[var(--color-danger)]">{error}</p>}
         <div className="mt-6 flex justify-end gap-3">
           <Button type="button" variant="secondary" onClick={onCancel}>
             {cancelText}
           </Button>
-          <Button type="button" variant="danger" disabled={loading} onClick={onConfirm}>
+          <Button type="button" variant={confirmVariant} disabled={loading} onClick={onConfirm}>
             {loading ? 'Working...' : confirmText}
           </Button>
         </div>
