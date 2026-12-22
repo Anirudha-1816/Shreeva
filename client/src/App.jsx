@@ -1,7 +1,8 @@
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router';
 import { useAuth } from './features/auth/AuthContext';
 import DashboardLayout from './features/layout/DashboardLayout';
+import Splash from './Components/landing/Splash';
 
 const Login = lazy(() => import('./features/auth/pages/Login'));
 const Signup = lazy(() => import('./features/auth/pages/Signup'));
@@ -77,58 +78,84 @@ function AuthRouteStatus({ loading, retryAuth }) {
   );
 }
 
+function StartupGate({ children }) {
+  const { loading } = useAuth();
+  const [minimumTimeElapsed, setMinimumTimeElapsed] = useState(false);
+  const [startupComplete, setStartupComplete] = useState(false);
+
+  useEffect(() => {
+    const timer = setTimeout(() => setMinimumTimeElapsed(true), 3000);
+    return () => clearTimeout(timer);
+  }, []);
+
+  useEffect(() => {
+    if (!loading && minimumTimeElapsed) {
+      setStartupComplete(true);
+    }
+  }, [loading, minimumTimeElapsed]);
+
+  return (
+    <>
+      {!startupComplete && <Splash />}
+      <div inert={!startupComplete}>{children}</div>
+    </>
+  );
+}
+
 export default function App() {
   return (
     <BrowserRouter>
-      <div className="min-h-[100dvh] bg-[var(--color-ink)]">
-        <Suspense
-          fallback={(
-            <div
-              className="min-h-[100dvh] flex items-center justify-center text-[var(--color-muted)]"
-              role="status"
-            >
-              Loading page…
-            </div>
-          )}
-        >
-          <Routes>
-            <Route path="/" element={<Landing />} />
-            <Route path="/login" element={
-              <PublicRoute>
-                <Login />
-              </PublicRoute>
-            } />
-            <Route path="/signup" element={
-              <PublicRoute>
-                <Signup />
-              </PublicRoute>
-            } />
-            {/* Legacy redirect */}
-            <Route path="/dashboard" element={<Navigate to="/app/dashboard" replace />} />
+      <StartupGate>
+        <div className="min-h-[100dvh] bg-[var(--color-ink)]">
+          <Suspense
+            fallback={(
+              <div
+                className="min-h-[100dvh] flex items-center justify-center text-[var(--color-muted)]"
+                role="status"
+              >
+                Loading page…
+              </div>
+            )}
+          >
+            <Routes>
+              <Route path="/" element={<Landing />} />
+              <Route path="/login" element={
+                <PublicRoute>
+                  <Login />
+                </PublicRoute>
+              } />
+              <Route path="/signup" element={
+                <PublicRoute>
+                  <Signup />
+                </PublicRoute>
+              } />
+              {/* Legacy redirect */}
+              <Route path="/dashboard" element={<Navigate to="/app/dashboard" replace />} />
 
-            {/* App routes with sidebar layout */}
-            <Route element={<ProtectedRoute><DashboardLayout /></ProtectedRoute>}>
-              <Route path="/app/dashboard" element={<Dashboard />} />
-              <Route path="/app/tasks" element={<TasksPage />} />
-              <Route path="/app/habits" element={<HabitsPage />} />
-              <Route path="/app/finance" element={<FinancePage />} />
-              <Route path="/app/fitness" element={<FitnessPage />} />
-              <Route path="/app/food" element={<FoodPage />} />
-              <Route path="/app/sleep" element={<SleepPage />} />
-              <Route path="/app/smoking" element={<SmokingPage />} />
-              <Route path="/app/journal" element={<JournalPage />} />
-              <Route path="/app/notes" element={<NotesPage />} />
-              <Route path="/app/goals" element={<GoalsPage />} />
-              <Route path="/app/quests" element={<QuestsPage />} />
-              <Route path="/app/reviews" element={<ReviewsPage />} />
-              <Route path="/app/leaderboard" element={<LeaderboardPage />} />
-              <Route path="/app/settings" element={<SettingsPage />} />
-            </Route>
+              {/* App routes with sidebar layout */}
+              <Route element={<ProtectedRoute><DashboardLayout /></ProtectedRoute>}>
+                <Route path="/app/dashboard" element={<Dashboard />} />
+                <Route path="/app/tasks" element={<TasksPage />} />
+                <Route path="/app/habits" element={<HabitsPage />} />
+                <Route path="/app/finance" element={<FinancePage />} />
+                <Route path="/app/fitness" element={<FitnessPage />} />
+                <Route path="/app/food" element={<FoodPage />} />
+                <Route path="/app/sleep" element={<SleepPage />} />
+                <Route path="/app/smoking" element={<SmokingPage />} />
+                <Route path="/app/journal" element={<JournalPage />} />
+                <Route path="/app/notes" element={<NotesPage />} />
+                <Route path="/app/goals" element={<GoalsPage />} />
+                <Route path="/app/quests" element={<QuestsPage />} />
+                <Route path="/app/reviews" element={<ReviewsPage />} />
+                <Route path="/app/leaderboard" element={<LeaderboardPage />} />
+                <Route path="/app/settings" element={<SettingsPage />} />
+              </Route>
 
-            <Route path="*" element={<Navigate to="/" replace />} />
-          </Routes>
-        </Suspense>
-      </div>
+              <Route path="*" element={<Navigate to="/" replace />} />
+            </Routes>
+          </Suspense>
+        </div>
+      </StartupGate>
     </BrowserRouter>
   );
 }

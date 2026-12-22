@@ -1,15 +1,6 @@
-import { useEffect, useRef } from "react";
 import "./splash.css";
 
-export default function Splash({ onDone }) {
-  const done = useRef(onDone);
-
-  useEffect(() => {
-    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const timer = setTimeout(() => done.current(), reduced ? 3000 : 6400);
-    return () => clearTimeout(timer);
-  }, []);
-
+export default function Splash() {
   return (
     <div className="splash" role="status" aria-label="Loading Shreeva">
       <div className="s-halo" aria-hidden="true" />

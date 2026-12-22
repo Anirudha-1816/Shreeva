@@ -19,7 +19,7 @@ export const MODULES = [
 ];
 
 export function Headline({ ready, className }) {
-  const title = "Every sunrise is a new level";
+  const title = "Giving up is not in blood";
   return (
     <h1 className={`font-extrabold leading-[1.05] tracking-tight ${className}`}>
       <span className="sr-only">{title}</span>

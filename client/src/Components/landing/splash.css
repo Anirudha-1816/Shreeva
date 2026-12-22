@@ -9,7 +9,6 @@
   background:
     radial-gradient(ellipse at 50% 42%, #4a2145 0, #241331 42%, transparent 76%),
     #120b22;
-  animation: s-exit .4s cubic-bezier(.76, 0, .24, 1) 6s forwards;
 }
 
 .splash::before {
@@ -149,10 +148,6 @@
   transform: scaleX(0);
   transform-origin: left;
   animation: s-progress 1.25s cubic-bezier(.4, 0, .2, 1) 1.28s forwards;
-}
-
-@keyframes s-exit {
-  to { opacity: 0; visibility: hidden; }
 }
 
 @keyframes s-halo-in {

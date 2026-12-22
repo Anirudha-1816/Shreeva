@@ -1,10 +1,5 @@
-import { useNavigate } from "react-router";
-import Splash from "./Splash";
+import { Navigate } from "react-router";
 
 export default function LandingPage() {
-  const navigate = useNavigate();
-
-  return (
-    <Splash onDone={() => navigate("/signup", { replace: true })} />
-  );
+  return <Navigate to="/signup" replace />;
 }
