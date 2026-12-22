@@ -1,11 +1,11 @@
 import { lazy, Suspense } from 'react';
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate } from 'react-router';
 import { useAuth } from './features/auth/AuthContext';
 import DashboardLayout from './features/layout/DashboardLayout';
 
 const Login = lazy(() => import('./features/auth/pages/Login'));
 const Signup = lazy(() => import('./features/auth/pages/Signup'));
-const Landing = lazy(() => import('./Pages/Landing/Landing'));
+const Landing = lazy(() => import('./Components/landing'));
 
 // Dashboard pages
 const Dashboard = lazy(() => import('./features/dashboard/Dashboard'));

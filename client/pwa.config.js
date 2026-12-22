@@ -22,9 +22,9 @@ export function createPwaConfig() {
       // Removes browser UI around the app.
       display: 'standalone',
       // Status-bar and launch background color.
-      theme_color: '#191919',
+      theme_color: '#120b22',
       // Launch background color.
-      background_color: '#191919',
+      background_color: '#120b22',
       // App-store-like category hints.
       categories: ['health', 'fitness', 'lifestyle', 'productivity'],
       icons: [
