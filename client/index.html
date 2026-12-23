@@ -9,12 +9,80 @@
     <meta name="apple-mobile-web-app-title" content="Shreeva" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="description" content="Manage Your Life. Master Your Habits. Level Up Yourself." />
+    <link rel="stylesheet" href="/src/Components/landing/splash.css" />
     <link rel="icon" href="/favicon.ico" sizes="32x32" />
     <link rel="icon" href="/icons/focus-tower-symbol.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
     <title>Shreeva</title>
   </head>
   <body>
+    <div id="startup-splash" class="splash" role="status" aria-label="Loading Shreeva">
+        <div class="s-halo" aria-hidden="true"></div>
+        <div class="s-scene" aria-hidden="true">
+          <div class="s-visual">
+            <div class="s-object s-dumbbell">
+              <svg viewBox="0 0 180 120" role="presentation">
+                <defs>
+                  <linearGradient id="weight" x1="0" x2="1" y1="0" y2="1">
+                    <stop offset="0" stop-color="#ffc857"></stop>
+                    <stop offset=".48" stop-color="#ff9a54"></stop>
+                    <stop offset="1" stop-color="#d64e61"></stop>
+                  </linearGradient>
+                  <linearGradient id="bar" x1="0" x2="0" y1="0" y2="1">
+                    <stop offset="0" stop-color="#fff4d2"></stop>
+                    <stop offset=".5" stop-color="#ffc857"></stop>
+                    <stop offset="1" stop-color="#b95e72"></stop>
+                  </linearGradient>
+                </defs>
+                <rect x="43" y="52" width="94" height="16" rx="8" fill="url(#bar)"></rect>
+                <rect x="37" y="40" width="12" height="40" rx="5" fill="#ffe1a0"></rect>
+                <rect x="131" y="40" width="12" height="40" rx="5" fill="#ffe1a0"></rect>
+                <path d="M29 29h14v62H29c-9 0-16-7-16-16V45c0-9 7-16 16-16Z" fill="url(#weight)"></path>
+                <path d="M151 29h-14v62h14c9 0 16-7 16-16V45c0-9-7-16-16-16Z" fill="url(#weight)"></path>
+                <path d="M27 36v48M153 36v48" stroke="#fff4d2" stroke-opacity=".56" stroke-width="3" stroke-linecap="round"></path>
+                <path d="M54 57h72" stroke="#fff7ee" stroke-opacity=".42" stroke-width="2" stroke-linecap="round"></path>
+              </svg>
+            </div>
+            <div class="s-object s-note">
+              <svg viewBox="0 0 160 190" role="presentation">
+                <defs>
+                  <linearGradient id="paper" x1="0" x2="1" y1="0" y2="1">
+                    <stop offset="0" stop-color="#fffaf0"></stop>
+                    <stop offset="1" stop-color="#f5dfc2"></stop>
+                  </linearGradient>
+                  <linearGradient id="note-accent" x1="0" x2="1">
+                    <stop offset="0" stop-color="#ffc857"></stop>
+                    <stop offset="1" stop-color="#ff8652"></stop>
+                  </linearGradient>
+                </defs>
+                <rect x="24" y="16" width="116" height="158" rx="16" fill="#0b0615" fill-opacity=".32" transform="rotate(5 82 95)"></rect>
+                <rect x="17" y="10" width="116" height="158" rx="16" fill="url(#paper)"></rect>
+                <rect x="17" y="10" width="116" height="36" rx="16" fill="url(#note-accent)"></rect>
+                <path d="M17 30v16h116V30" fill="url(#note-accent)"></path>
+                <circle cx="35" cy="27" r="3" fill="#fff7ee" fill-opacity=".85"></circle>
+                <circle cx="49" cy="27" r="3" fill="#fff7ee" fill-opacity=".55"></circle>
+                <path d="M36 67h66M36 77h48" stroke="#583252" stroke-opacity=".38" stroke-width="4" stroke-linecap="round"></path>
+                <rect x="33" y="94" width="17" height="17" rx="5" fill="#e9b75e"></rect>
+                <path d="m37 102 4 4 7-8" fill="none" stroke="#fffaf0" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"></path>
+                <path d="M59 102h45" stroke="#583252" stroke-opacity=".48" stroke-width="4" stroke-linecap="round"></path>
+                <rect x="33" y="122" width="17" height="17" rx="5" fill="#e9b75e"></rect>
+                <path d="m37 130 4 4 7-8" fill="none" stroke="#fffaf0" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"></path>
+                <path d="M59 130h34" stroke="#583252" stroke-opacity=".48" stroke-width="4" stroke-linecap="round"></path>
+                <path d="M98 154h20" stroke="#ff8652" stroke-width="4" stroke-linecap="round"></path>
+              </svg>
+            </div>
+            <div class="s-center-mark">
+              <svg viewBox="0 0 64 64">
+                <path d="M20 38a12 12 0 0 1 24 0" pathLength="1"></path>
+                <path d="M14 42h36M21 49h22" pathLength="1"></path>
+              </svg>
+            </div>
+          <p class="s-wordmark">Shreeva</p>
+          <p class="s-tagline">Giving up is not in the blood sir not in the blood.</p>
+          <div class="s-progress"><i></i></div>
+        </div>
+      </div>
+    </div>
     <div id="root"></div>
     <script type="module" src="/src/main.jsx"></script>
   </body>

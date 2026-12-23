@@ -17,6 +17,23 @@ The repository is a JavaScript monorepo with a React/Vite client and an Express/
 
 The root [README.md](./README.md) and [PROGRESS.md](./PROGRESS.md) contain useful intent, but include stale paths, ports, and completion claims. Use the actual source and this document as the current reference.
 
+### Fast file navigation
+
+Start with the listed entry point and follow only the relevant direct dependencies:
+
+| Task | Start here |
+|---|---|
+| Startup, routes, auth redirects | `client/src/main.jsx` -> `client/src/App.jsx` -> `client/src/features/auth/AuthContext.jsx` |
+| Startup animation / PWA launch | `client/src/App.jsx`, `client/src/Components/landing/`, `client/pwa.config.js`, `client/src/pwa/` |
+| Feature UI and server data | `client/src/features/<module>/` -> `client/src/api/index.js` -> matching `server/src/modules/<module>/` |
+| API transport / response parsing | `client/src/api/axios.js`, `client/src/api/response.js`, `client/src/api/index.js` |
+| Server middleware / startup | `server/server.js` -> `server/src/app.js` -> `server/src/middleware/` |
+| Business rules | `server/src/modules/<module>/routes/` -> `controllers/` -> `services/` -> `models/` and `validations/` |
+| Tests | `client/tests/`, `client/src/**/*.test.js`, and `server/tests/` |
+| Build and deployment | `client/vite.config.js`, `client/vercel.json`, `client/pwa.config.js`, `server/src/config/`, `deploy/nginx.conf` |
+
+Do not scan every feature for a focused change. This map is a starting point, not a substitute for checking current source and worktree changes.
+
 ## 2. Technology stack and dependencies
 
 ### Client (`client/package.json`)
@@ -26,7 +43,7 @@ The root [README.md](./README.md) and [PROGRESS.md](./PROGRESS.md) contain usefu
 - TanStack React Query 5 for server-state queries, mutations, and cache invalidation.
 - Axios for API calls and in-memory Bearer token handling.
 - Tailwind CSS 4 through `@tailwindcss/vite`; shared CSS variables and global styles are in `src/index.css`.
-- Framer Motion for the landing-page scroll animation.
+- Framer Motion for animated UI and interactions; the startup illustration uses CSS animations.
 - `vite-plugin-pwa` for a generated service worker, manifest, and static build precache.
 - ESLint 9 with the React Hooks plugin.
 
@@ -66,10 +83,11 @@ No Redis client, email/SMS provider, payments service, analytics vendor, or OAut
 │   ├── public/                 # icons.svg, hero.jpg, hero2.jpg, favicon.svg
 │   └── src/
 │       ├── App.jsx             # routes, guards, lazy page imports
-│       ├── main.jsx            # React Query + auth providers
+│       ├── main.jsx            # theme, React Query, auth and PWA providers
 │       ├── api/                # Axios instance and feature API helpers
-│       ├── Components/         # shared UI components (capitalization is intentional)
-│       ├── Pages/Landing/      # landing page, sections, and landing API
+│       ├── Components/         # shared UI, Notion primitives, startup illustration
+│       ├── Pages/Landing/      # older landing sections/API; not the current root screen
+│       ├── pwa/                # service-worker updates, install UX, offline indicator
 │       ├── features/
 │       │   ├── auth/
 │       │   ├── dashboard/
@@ -118,10 +136,10 @@ No Redis client, email/SMS provider, payments service, analytics vendor, or OAut
     │   │   ├── tasks/
     │   ├── seed/seedData.js
     │   └── utils/
-    └── tests/
+    └── tests/                  # server Node test-runner tests
 ```
 
-The feature folders shown above contain the actual JSX/model/controller/service/route files listed in the sections below. Client folders for analytics, calendar, gamification, onboarding, search, and work have no implementation files in the current inventory. There is no client workflow for several backend concepts such as recurring finance rules or the legacy `WorkoutPlan` model; weekly Workout Splits are a separate implemented feature.
+The feature folders shown above contain the actual JSX/model/controller/service/route files listed in the sections below. Client folders for analytics, calendar, gamification, onboarding, search, and work have no implementation files in the current inventory. `Components/landing/` provides the current startup screen; `Pages/Landing/` is a separate older landing implementation. The current `/` route redirects to `/signup` after the global startup gate completes. There is no client workflow for several backend concepts such as recurring finance rules or the legacy `WorkoutPlan` model; weekly Workout Splits are a separate implemented feature.
 
 ### Feature file inventory
 
@@ -130,7 +148,9 @@ Client feature pages present:
 | Area | Files |
 |---|---|
 | Shared UI | `Components/Button.jsx`, `Card.jsx`, `ConfirmModal.jsx`, `EmptyState.jsx`, `Input.jsx`, `ProgressBar.jsx`, `StatCard.jsx` |
-| Landing | `Pages/Landing/Landing.jsx`, `api/landingPageApi.js`, `Components/{HeroContent,Navbar,QuoteContent,Skeleton}.jsx` |
+| Startup screen | `Components/landing/{index,Splash,LandingMobile,LandingDesktop,parts}.jsx`, `splash.css` |
+| Older landing | `Pages/Landing/Landing.jsx`, `api/landingPageApi.js`, `Components/{HeroContent,Navbar,QuoteContent,Skeleton}.jsx` |
+| PWA | `pwa/{InstallMenuItem,IosInstallHint,OfflineBadge,UpdateToast,useOnlineStatus,usePwaInstall,usePwaUpdate}.jsx` |
 | Auth | `features/auth/AuthContext.jsx`, `AuthPage.jsx`, `pages/{Login,Signup}.jsx` |
 | Dashboard/layout | `features/dashboard/Dashboard.jsx`, `features/layout/DashboardLayout.jsx` |
 | Feature screens | `features/{finance,fitness,food,goals,journal,leaderboard,notes,quests,reviews,settings,sleep,smoking}/<Feature>Page.jsx`; fitness also has `WorkoutSplitsView.jsx` |
@@ -162,12 +182,14 @@ Server feature files present (each module's files are in the named subdirectorie
 
 ### Client
 
-1. `src/main.jsx` creates a `QueryClient`, mounts `AuthProvider`, then renders `App`.
-2. `App.jsx` defines public landing/login/signup pages and protected `/app/*` routes. Dashboard modules are lazy-loaded beneath `DashboardLayout`.
-3. `AuthContext.jsx` performs initial `GET /auth/me`, and exposes `login`, `signup`, and `logout`.
-4. Feature components call helpers in `src/api/index.js` (landing uses `Pages/Landing/api/landingPageApi.js`). Helpers share `api/axios.js`; feature helpers unwrap the API envelope while the landing helpers return `response.data`.
-5. Axios restores the tab-scoped access JWT from session storage and attaches it as a Bearer token. A 401 clears the token and authentication context; requests are not retried.
-6. React Query owns the feature query cache and pages generally invalidate keys after mutations. Its shared defaults use a 30-second stale window, disable window-focus refetches, do not retry 4xx/429 responses, and retry network/5xx failures once. Query functions pass React Query's `signal` through the shared Axios API helpers.
+1. `src/main.jsx` creates the shared `QueryClient` and nests `ThemeProvider`, `QueryClientProvider`, `AuthProvider`, and `App`; PWA/offline UI is mounted alongside the routes.
+2. `AuthContext.jsx` restores the session with `refreshAccessSession()` (`POST /auth/refresh`). It keeps the short-lived access token in memory and exposes `login`, `signup`, `logout`, and auth retry state.
+3. `index.html` paints the dumbbell startup screen before client JavaScript runs; its `#root` is a sibling outside the splash. `App.jsx` keeps React routes unmounted in `StartupGate` until auth initialization finishes and at least three seconds have elapsed, then fades and removes the static splash. If auth takes longer, the screen stays visible longer. Auth errors then reach the existing retry UI.
+4. Route guards wait for auth initialization. `/login` and `/signup` are public-only; authenticated users are redirected to `/app/dashboard`. Protected `/app/*` routes require a user. Dashboard modules are lazy-loaded beneath `DashboardLayout`.
+5. The current `/` route lazy-loads `Components/landing/index.jsx`, which redirects to `/signup`; the global startup screen belongs to `StartupGate`, not the landing route. `Pages/Landing/` is not the active `/` page.
+6. Feature components call helpers in `src/api/index.js`. Helpers share `api/axios.js`; feature helpers unwrap the API envelope while auth uses raw Axios responses.
+7. Axios uses `withCredentials: true`, attaches the in-memory access JWT as a Bearer token, and on an eligible 401 attempts one refresh and one request retry. Auth endpoints are excluded to avoid refresh loops. A failed refresh dispatches `shreeva:unauthorized`, clearing auth state.
+8. React Query owns the feature query cache and pages generally invalidate keys after mutations. Defaults use a 30-second stale window, disable window-focus refetches, do not retry 4xx/429 responses, and retry network/5xx failures once. Query functions should pass React Query's `signal` through API helpers.
 
 Feature helpers in `src/api/index.js` return the normalized `data` payload. Auth helpers intentionally return raw Axios responses for `AuthContext`. The envelope helper rejects unsuccessful or malformed server envelopes; pages remain responsible for endpoint-specific shapes such as pagination, a single document, or `null`.
 
@@ -176,8 +198,8 @@ Feature helpers in `src/api/index.js` return the normalized `data` payload. Auth
 1. `server.js` loads dotenv, validates required configuration, connects to MongoDB, then starts the HTTP server.
 2. `app.js` installs Helmet, CORS, health endpoint, a global limit of 300 requests per IP per 15 minutes for non-auth requests, JSON body-size limit, and unsafe-key rejection. Authentication routes are excluded from that limiter and use dedicated per-IP limits in `auth.routes.js`. Rate-limited responses include JSON error envelopes and `Retry-After`.
 3. Public landing endpoints and `/api/health` are defined directly in `app.js`.
-4. Feature routers are mounted under `/api/v1/<module>`. All mounted feature routers other than auth apply `auth` at the router level; `/auth/me` applies it to that route. Landing and health are public.
-5. Auth middleware requires and verifies `Authorization: Bearer <token>`; it loads the user and puts the Mongoose document on `req.user`.
+4. Feature routers are mounted under `/api/v1/<module>`. Auth, landing, and health routes include their own public/protected rules; other feature routers require `auth`.
+5. Auth middleware requires and verifies `Authorization: Bearer <access-token>`; it loads the user and puts the Mongoose document on `req.user`. Refresh-cookie parsing reads the header directly; there is no cookie-parser dependency.
 6. Controllers adapt request fields and response status/envelope; services implement business rules and query Mongoose models. Most services explicitly scope operations by `req.user._id`/`userId`.
 7. `asyncHandler` forwards asynchronous errors. The final error handler normalizes Mongoose validation/cast/duplicate errors and hides 5xx messages from clients.
 
@@ -187,11 +209,14 @@ This is a feature-oriented, layered Express application, not a fully uniform cle
 
 - Signup input is validated by Zod: full name, email, password (at least 8 characters, at least one letter and digit), valid date of birth and age 13+, city, and accepted terms.
 - Passwords are hashed with bcrypt; cost is fixed at 12 in `config/env.js`. Login compares hashes and uses the same generic invalid-credentials message for missing account/wrong password.
-- On signup/login, the server creates a 15-minute signed JWT and returns it with the user response. The frontend stores it in tab-scoped session storage so reloads can revalidate it through `/auth/me`, then sends it using the Bearer authorization header.
-- Logout clears the frontend token and user state. The API is stateless, so a copied token remains valid until its 15-minute expiry; no admin/role authorization workflow is currently implemented.
-- In development, a missing `JWT_ACCESS_SECRET` is generated randomly per process, so server restart invalidates sessions. Production requires a configured secret of at least 32 characters.
-- Client auth is in React Context; page guards wait for `/auth/me` before routing. A 401 clears the session token and user state, causing protected routes to redirect to login; temporary verification failures show a retry option instead.
-- CORS allows one configured origin. Auth uses a Bearer token rather than cookies, so cross-origin requests do not require credentialed CORS; an XSS vulnerability could expose the tab-scoped token.
+- Signup/login create a 15-minute access JWT and a 30-day refresh JWT. The access JWT is returned in JSON and held only in client memory; it is sent in the Bearer header. The refresh JWT is only set in the `shreeva_refresh` HTTP-only cookie and is never returned to JavaScript.
+- Refresh tokens are SHA-256 hashed in MongoDB, associated with a session ID, and atomically rotated by `POST /api/v1/auth/refresh`. Logout revokes the stored session and clears the cookie; it does not require an access token.
+- Cookie path is `/api/v1/auth`, lifetime is 30 days, `httpOnly` is always on, `secure` is on in production, and the domain is host-only unless `AUTH_COOKIE_DOMAIN` is configured. `AUTH_COOKIE_SAME_SITE` defaults to `lax` in development and `none` in production; same-origin production deployments should explicitly use `lax`. `none` requires production/HTTPS.
+- The client restores auth on startup through `refreshAccessSession()`, not `GET /auth/me`. The `/auth/me` endpoint remains available for Bearer-authenticated reads. Axios prevents infinite refresh loops by excluding auth endpoints and allowing only one retry per failed request.
+- Server CORS permits configured trusted origins with credentials. `trustedClientOrigin` also protects auth mutations and refresh. Production currently proxies `/api/*` through Vercel (`client/vercel.json`) to Render, keeping browser requests same-origin; direct cross-site API deployments need appropriate `SameSite=None; Secure` settings and may encounter third-party-cookie restrictions.
+- In development, missing JWT secrets are generated per process, so a server restart invalidates sessions. Production requires distinct configured access/refresh secrets of at least 32 characters.
+- Client auth is in React Context. Guards wait for refresh initialization; transient verification errors show a retry action. The startup gate displays the startup animation for at least three seconds and until auth initialization completes.
+- No admin/role authorization workflow is currently implemented beyond the role field/helpers present in the model.
 
 ## 6. Database models and relationships
 
@@ -224,7 +249,7 @@ Base prefix is `/api/v1`. Except for auth, landing, and health, mounted API rout
 
 | Prefix | Methods and route paths (suffixes) | Request/query notes |
 |---|---|---|
-| `/auth` | `POST /signup`, `/login`, `/logout`; `GET /me` | Signup/login Zod payloads; responses include an access JWT. |
+| `/auth` | `POST /signup`, `/login`, `/logout`, `/refresh`; `GET /me`, `/me/profile-photo`; `PUT /me/profile-photo` | Signup/login return an access JWT and set the HTTP-only refresh cookie. Refresh rotates that cookie and returns a new access JWT. Logout revokes and clears the refresh cookie. |
 | `/dashboard` | `GET /` | Aggregated daily summary. |
 | `/tasks` | `GET /`, `/today`, `/overdue`; `POST /`; `PUT /:id`; `PATCH /:id/complete`; `DELETE /:id` | List filters: status, tag, view, page, limit; today accepts page/limit. Create/update schemas are Zod-validated. |
 | `/habits` | `GET /`, `/today-count`; `POST /`; `POST /:habitId/log`; `PUT /:habitId`; `DELETE /:habitId`; `DELETE /:habitId/logs/:logId` | Create/log payloads Zod-validated. |
@@ -248,9 +273,9 @@ There is no OpenAPI/Swagger specification. Read the relevant route, controller, 
 ### Auth and user lifecycle
 
 - Files: `auth/routes/auth.routes.js`, `controllers/auth.controller.js`, `services/auth.service.js`, `models/*`, `validations/auth.validator.js`.
-- Creates and authenticates accounts, hashes passwords, issues an access JWT, and returns a sanitized user.
-- Logout clears the frontend's in-memory token; server-side JWT validity ends at expiry.
-- Keep JWT expiry, response payload, Bearer header, and middleware verification aligned.
+- Creates and authenticates accounts, hashes passwords, issues access and refresh JWTs, stores only a hash of the refresh token, and returns a sanitized user.
+- Logout revokes the refresh session and clears its HTTP-only cookie; the client clears the in-memory access token and user state.
+- Keep JWT expiry, cookie configuration, response payload, Bearer header, Axios refresh logic, and middleware verification aligned.
 
 ### Tasks
 
@@ -340,8 +365,12 @@ Only variable names are listed here; no local `.env` values were read or documen
 - `PORT`
 - `NODE_ENV`
 - `CLIENT_URL`
+- `CLIENT_URLS` (additional trusted client origins)
 - `MONGO_URI` (required; `MONGO_DB_URL` is a compatibility alias)
 - `JWT_ACCESS_SECRET` (required in production; development can generate an ephemeral value)
+- `JWT_REFRESH_SECRET` (required and distinct in production; development can generate an ephemeral value)
+- `AUTH_COOKIE_SAME_SITE` (`lax`, `strict`, or `none`; production defaults to `none`, configure `lax` for the same-origin Vercel proxy)
+- `AUTH_COOKIE_DOMAIN` (optional; leave unset for a host-only cookie)
 - `BCRYPT_COST` appears in the example, but application code fixes bcrypt cost at 12 rather than reading the variable.
 - `REDIS_URL` is commented as future-only and not used.
 
@@ -349,10 +378,10 @@ Only variable names are listed here; no local `.env` values were read or documen
 
 ### Client variables
 
-- `VITE_API_URL`: Axios API base URL override; default is `/api/v1`.
+- API requests use same-origin `/api/v1`; `client/src/api/axios.js` currently sets this base URL directly.
 - `VITE_API_PROXY_TARGET`: Vite dev-server proxy target override.
 
-Vite loads the server `.env` for `PORT` and proxies `/api` to that target. It does not hardcode a production URL. Set `VITE_API_PROXY_TARGET` when the backend is hosted elsewhere during development.
+Vite loads the server `.env` for `PORT` and proxies `/api` to that target. Production Vercel rewrites `/api/*` to Render and all other routes to the SPA. The PWA manifest is generated in `client/pwa.config.js`; its `start_url` is `/`, and the startup gate runs before route content.
 
 ## 11. Coding patterns and conventions
 
@@ -399,15 +428,16 @@ The following reflects the repository after the stabilization pass. Severity is 
 ### Client
 
 - `client/src/main.jsx`: app provider setup.
-- `client/src/App.jsx`: URL map, authentication guards, lazy-loaded modules.
+- `client/src/App.jsx`: URL map, authentication guards, lazy-loaded modules, global startup gate.
+- `client/src/Components/landing/Splash.jsx` and `splash.css`: dumbbell/note startup screen and CSS animation.
 - `client/src/Components/Input.jsx`: shared labeled input; supports native input controls and select controls with children.
 - `client/src/Components/ConfirmModal.jsx`: shared confirmation dialog for destructive actions; supports Escape/outside-click dismissal and pending state.
-- `client/src/features/auth/AuthContext.jsx`: initial auth check and login/signup/logout state.
-- `client/src/api/axios.js`: API base URL, in-memory Bearer token handling, 401 state clearing, and `Retry-After` cooldown handling.
+- `client/src/features/auth/AuthContext.jsx`: startup refresh, login/signup/logout state, and auth retry state.
+- `client/src/api/axios.js`: same-origin API base URL, in-memory Bearer token, cookie refresh request, one-time 401 retry, unauthorized event, and `Retry-After` cooldown handling.
 - `client/src/api/index.js`: feature HTTP helper map; check each helper against server routes.
 - `client/src/features/layout/DashboardLayout.jsx`: shared navigation and shell.
 - `client/src/features/dashboard/Dashboard.jsx`: dashboard aggregation consumer.
-- `client/vite.config.js`: dev proxy, Tailwind/PWA plugins, build chunks.
+- `client/vite.config.js`, `client/pwa.config.js`, and `client/vercel.json`: dev proxy/build plugins, PWA manifest/caching, and production API/SPA rewrites.
 - `client/src/index.css`: design tokens/global typography.
 
 ### Server
@@ -445,18 +475,19 @@ The following reflects the repository after the stabilization pass. Severity is 
 
 ## 15. Verification and limits of this analysis
 
-Stabilization checks run from their package directories:
+Current baseline checked during this repository review:
 
-- `server`: `npm test` — 18 tests passed, including validation, ownership, date range, settings currency defaults/controller wiring, error serialization, and XP update operators.
-- `server`: `node --check` over server JavaScript files — passed.
-- `client`: `npm test` — 4 tests passed for API response normalization and `Retry-After` error text.
-- `client`: final `npm run lint` and `npm run build` outcomes are recorded in section 16.
+- `client`: `npm test` — 18 tests passed.
+- `server`: `npm test` — 66 tests passed.
+- The client production build and targeted ESLint for the startup gate passed earlier in this task.
+- The root has no `package.json`; run npm scripts from `client/` or `server/`.
 
-The root has no `package.json`; running npm scripts from repository root fails. MongoDB/API runtime behavior, production environment values, account deletion transactions, real browser flows, and deployment TLS were not exercised. No local `.env` values or secrets were copied into this document.
+These are static/unit-test checks. MongoDB-backed runtime behavior, production cookie/CORS deployment, account deletion transactions, and live PWA installation were not verified in this review. No local `.env` values or secrets were copied into this document. Test counts can change as coverage evolves; rerun the package tests when needed.
 
 ## 16. Stabilization checklist
 
 Status values: Pending, In Progress, Fixed, Verified, Blocked. “Verified” means the targeted automated checks passed; it does not imply a live MongoDB/browser integration test unless explicitly stated.
+This checklist records an earlier stabilization pass; use the current baseline in section 15 rather than historical test counts below.
 
 | Issue | Status | Confirmed root cause / scope |
 |---|---|---|
@@ -478,4 +509,11 @@ Status values: Pending, In Progress, Fixed, Verified, Blocked. “Verified” me
 | Smoking controller error handling | Verified | Replaced per-handler `try/catch` blocks with the shared async wrapper and standard response envelope. |
 | Destructive-action confirmations | Verified | Shared `ConfirmModal` is used for task, habit, note, and journal deletion; smoking-progress reset; account deletion; and logout. |
 | Client loading/error states | Verified | Added explicit query-state handling for affected feature screens and per-budget status, including retry and no-data/error distinctions. |
-| Regression coverage | Verified | Server: 22 tests pass, including workout split validation and ownership; client: 4 API tests pass; frontend lint and production build pass; changed server files pass syntax checks. MongoDB-backed split CRUD/logging and authenticated browser flows were not exercised. |
+| Regression coverage | Verified | At the time of the stabilization pass, server/client tests and frontend lint/build passed. Current test counts are in section 15. MongoDB-backed split CRUD/logging and authenticated browser flows were not exercised. |
+
+## 17. Current workspace handoff
+
+- The current startup flow shows the dumbbell screen until auth initialization finishes and at least three seconds elapse. After the gate, `/` redirects to `/signup`; the public route sends an already-authenticated user to `/app/dashboard`.
+- The PWA manifest starts at `/`. The startup gate is global in `App.jsx`, so it runs on direct PWA launches and other routes.
+- `client/src/Components/landing/Splash.jsx` has a pending user edit to its tagline; preserve it before changing the startup screen. Always inspect `git status` before touching files, since this note may become stale as the worktree changes.
+- The startup gate compiled and passed targeted ESLint; it was not browser-tested in this review.

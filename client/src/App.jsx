@@ -94,12 +94,19 @@ function StartupGate({ children }) {
     }
   }, [loading, minimumTimeElapsed]);
 
-  return (
-    <>
-      {!startupComplete && <Splash />}
-      <div inert={!startupComplete}>{children}</div>
-    </>
-  );
+  useEffect(() => {
+    if (!startupComplete) return undefined;
+
+    const startupScreen = document.getElementById('startup-splash');
+    if (!startupScreen) return undefined;
+
+    startupScreen.classList.add('splash-hidden');
+    const timer = window.setTimeout(() => startupScreen.remove(), 350);
+    return () => window.clearTimeout(timer);
+  }, [startupComplete]);
+
+  if (!startupComplete) return null;
+  return children;
 }
 
 export default function App() {
@@ -109,12 +116,7 @@ export default function App() {
         <div className="min-h-[100dvh] bg-[var(--color-ink)]">
           <Suspense
             fallback={(
-              <div
-                className="min-h-[100dvh] flex items-center justify-center text-[var(--color-muted)]"
-                role="status"
-              >
-                Loading page…
-              </div>
+              <Splash />
             )}
           >
             <Routes>

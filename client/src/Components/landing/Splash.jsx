@@ -1,5 +1,3 @@
-import "./splash.css";
-
 export default function Splash() {
   return (
     <div className="splash" role="status" aria-label="Loading Shreeva">
@@ -68,7 +66,7 @@ export default function Splash() {
         </div>
 
         <p className="s-wordmark">Shreeva</p>
-        <p className="s-tagline">Every sunrise is a new level.</p>
+        <p className="s-tagline">Giving up is not in the blood sir not in the blood.</p>
         <div className="s-progress"><i /></div>
       </div>
     </div>
