@@ -12,19 +12,19 @@ export function createPwaConfig() {
       // Name used by the installed-app launcher.
       short_name: 'Shreeva',
       // Description shown in install surfaces.
-      description: 'Manage Your Life. Master Your Habits. Level Up Yourself.',
+    description: 'Giving up is not an option!',
       // Stable PWA identity.
-      id: '/',
-      // Installed-app navigation scope.
-      scope: '/',
+        id: '/',
+        // Installed-app navigation scope.
+        scope: '/',
       // Open the public landing page when the installed app launches.
       start_url: '/',
       // Removes browser UI around the app.
       display: 'standalone',
       // Status-bar and launch background color.
-      theme_color: '#120b22',
+      theme_color: '#100628',
       // Launch background color.
-      background_color: '#120b22',
+      background_color: '#210f4a',
       // App-store-like category hints.
       categories: ['health', 'fitness', 'lifestyle', 'productivity'],
       icons: [

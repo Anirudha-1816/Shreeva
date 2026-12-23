@@ -10,3 +10,5 @@ export const saveThemePreference = (theme, storage = globalThis.localStorage) =>
 };
 
 export const getNextTheme = (theme) => (theme === 'dark' ? 'light' : 'dark');
+
+ 
