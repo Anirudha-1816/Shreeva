@@ -12,7 +12,7 @@ import DailyReminderSettings from './DailyReminderSettings.jsx';
 import { useAuth } from '../auth/AuthContext';
 import { useTheme } from '../../hooks/useTheme';
 
-function PreferencesModal({ settings, onClose, onModuleToggle, onPreferenceChange, togglePending, updatePending, updateError, theme, toggleTheme }) {
+function PreferencesModal({ settings, onClose, onModuleToggle, togglePending }) {
   const dialogRef = useDialogFocus(true, onClose);
 
   return (
@@ -32,8 +32,8 @@ function PreferencesModal({ settings, onClose, onModuleToggle, onPreferenceChang
       >
         <header className="flex items-start justify-between gap-4 border-b border-[var(--color-line)] px-5 py-4 sm:px-6">
           <div>
-            <h2 id="preferences-modal-title" className="text-xl font-semibold text-[var(--color-text)]">Account preferences</h2>
-            <p className="mt-1 text-sm text-[var(--color-muted)]">Choose the modules and settings that work for you.</p>
+            <h2 id="preferences-modal-title" className="text-xl font-semibold text-[var(--color-text)]">Enabled modules</h2>
+            <p className="mt-1 text-sm text-[var(--color-muted)]">Choose which modules appear in your navigation.</p>
           </div>
           <button
             type="button"
@@ -46,7 +46,6 @@ function PreferencesModal({ settings, onClose, onModuleToggle, onPreferenceChang
         </header>
 
         <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-4 sm:p-6">
-          {updateError && <p role="alert" className="text-sm text-[var(--color-danger)]">{updateError}</p>}
           <section className="overflow-hidden rounded-xl border border-[var(--color-line)]">
             <div className="border-b border-[var(--color-line)] px-4 py-3">
               <h3 className="text-sm font-semibold text-[var(--color-text)]">Enabled modules</h3>
@@ -66,58 +65,6 @@ function PreferencesModal({ settings, onClose, onModuleToggle, onPreferenceChang
                 </label>
               ))}
             </div>
-          </section>
-
-          <section className="overflow-hidden rounded-xl border border-[var(--color-line)]">
-            <div className="border-b border-[var(--color-line)] px-4 py-3">
-              <h3 className="text-sm font-semibold text-[var(--color-text)]">General preferences</h3>
-            </div>
-            <dl className="divide-y divide-[var(--color-line)]">
-              <div className="grid items-center gap-3 px-4 py-3 sm:grid-cols-[1fr_auto]">
-                <dt>
-                  <label htmlFor="leaderboard-visibility" className="cursor-pointer text-sm text-[var(--color-text)]">Leaderboard visibility</label>
-                  <p className="mt-1 text-xs text-[var(--color-muted)]">Allow your profile to appear on the leaderboard.</p>
-                </dt>
-                <dd className="flex justify-end">
-                  <input
-                    id="leaderboard-visibility"
-                    type="checkbox"
-                    checked={settings.leaderboardVisibility}
-                    disabled={updatePending}
-                    onChange={(event) => onPreferenceChange({ leaderboardVisibility: event.target.checked })}
-                    className="h-5 w-5 accent-[var(--color-accent)]"
-                  />
-                </dd>
-              </div>
-              <div className="grid items-center gap-3 px-4 py-3 sm:grid-cols-[1fr_auto]">
-                <dt>
-                  <span id="theme-setting-label" className="text-sm text-[var(--color-text)]">Appearance</span>
-                  <p id="theme-setting-value" className="mt-1 text-xs text-[var(--color-muted)]">{theme === 'dark' ? 'Dark theme' : 'Light theme'}</p>
-                </dt>
-                <dd>
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={theme === 'dark'}
-                    aria-labelledby="theme-setting-label"
-                    aria-describedby="theme-setting-value"
-                    onClick={toggleTheme}
-                    className={`relative inline-flex h-6 w-11 items-center rounded-full border transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)] ${
-                      theme === 'dark'
-                        ? 'border-[var(--color-accent)] bg-[var(--color-accent)]'
-                        : 'border-[var(--color-line)] bg-[var(--color-surface-2)]'
-                    }`}
-                  >
-                    <span
-                      aria-hidden="true"
-                      className={`absolute left-0.5 h-5 w-5 rounded-full shadow transition-transform duration-200 ${
-                        theme === 'dark' ? 'translate-x-5 bg-white' : 'translate-x-0 bg-[var(--color-text)]'
-                      }`}
-                    />
-                  </button>
-                </dd>
-              </div>
-            </dl>
           </section>
         </div>
         <footer className="flex justify-end border-t border-[var(--color-line)] px-5 py-4 sm:px-6">
@@ -244,20 +191,76 @@ export default function SettingsPage() {
         )}
       </section>
 
+      <section className="overflow-hidden rounded-[var(--radius-popover)] border border-[var(--color-line)]">
+        <div className="border-b border-[var(--color-line)] px-4 py-3 sm:px-5">
+          <h2 className="text-sm font-semibold text-[var(--color-text)]">General preferences</h2>
+        </div>
+        {updateSettingsMutation.error && (
+          <p role="alert" className="px-4 pt-3 text-sm text-[var(--color-danger)] sm:px-5">
+            {getApiErrorMessage(updateSettingsMutation.error, 'Could not save your preference.')}
+          </p>
+        )}
+        <dl className="divide-y divide-[var(--color-line)]">
+          <div className="grid items-center gap-3 px-4 py-3 sm:grid-cols-[1fr_auto] sm:px-5">
+            <dt>
+              <label htmlFor="leaderboard-visibility" className="cursor-pointer text-sm text-[var(--color-text)]">Leaderboard visibility</label>
+              <p className="mt-1 text-xs text-[var(--color-muted)]">Allow your profile to appear on the leaderboard.</p>
+            </dt>
+            <dd className="flex justify-end">
+              <input
+                id="leaderboard-visibility"
+                type="checkbox"
+                checked={settings.leaderboardVisibility}
+                disabled={updateSettingsMutation.isPending}
+                onChange={(event) => updateSettingsMutation.mutate({ leaderboardVisibility: event.target.checked })}
+                className="h-5 w-5 accent-[var(--color-accent)]"
+              />
+            </dd>
+          </div>
+          <div className="grid items-center gap-3 px-4 py-3 sm:grid-cols-[1fr_auto] sm:px-5">
+            <dt>
+              <span id="theme-setting-label" className="text-sm text-[var(--color-text)]">Appearance</span>
+              <p id="theme-setting-value" className="mt-1 text-xs text-[var(--color-muted)]">{theme === 'dark' ? 'Dark theme' : 'Light theme'}</p>
+            </dt>
+            <dd>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={theme === 'dark'}
+                aria-labelledby="theme-setting-label"
+                aria-describedby="theme-setting-value"
+                onClick={toggleTheme}
+                className={`relative inline-flex h-6 w-11 items-center rounded-full border transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)] ${
+                  theme === 'dark'
+                    ? 'border-[var(--color-accent)] bg-[var(--color-accent)]'
+                    : 'border-[var(--color-line)] bg-[var(--color-surface-2)]'
+                }`}
+              >
+                <span
+                  aria-hidden="true"
+                  className={`absolute left-0.5 h-5 w-5 rounded-full shadow transition-transform duration-200 ${
+                    theme === 'dark' ? 'translate-x-5 bg-white' : 'translate-x-0 bg-[var(--color-text)]'
+                  }`}
+                />
+              </button>
+            </dd>
+          </div>
+        </dl>
+      </section>
+
       <section className="flex flex-col gap-4 rounded-[var(--radius-popover)] border border-[var(--color-line)] p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
         <div>
-          <h2 className="text-sm font-semibold text-[var(--color-text)]">Account preferences</h2>
-          <p className="mt-1 text-sm text-[var(--color-muted)]">Manage enabled modules, leaderboard visibility, and appearance.</p>
+          <h2 className="text-sm font-semibold text-[var(--color-text)]">Enabled modules</h2>
+          <p className="mt-1 text-sm text-[var(--color-muted)]">Manage which modules appear in your navigation.</p>
         </div>
         <Button
           type="button"
           variant="secondary"
           onClick={() => {
-            updateSettingsMutation.reset();
             setPreferencesOpen(true);
           }}
         >
-          Manage preferences
+          Manage modules
         </Button>
       </section>
 
@@ -297,14 +300,7 @@ export default function SettingsPage() {
             toggleModuleMutation.reset();
             setPendingModule({ module: module.moduleKey, enabled });
           }}
-          onPreferenceChange={(updates) => updateSettingsMutation.mutate(updates)}
           togglePending={toggleModuleMutation.isPending}
-          updatePending={updateSettingsMutation.isPending}
-          updateError={updateSettingsMutation.error
-            ? getApiErrorMessage(updateSettingsMutation.error, 'Could not save your preference.')
-            : ''}
-          theme={theme}
-          toggleTheme={toggleTheme}
         />
       )}
 
