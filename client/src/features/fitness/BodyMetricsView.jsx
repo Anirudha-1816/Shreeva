@@ -7,6 +7,7 @@ import { Button } from '../../Components/Button';
 import { Card } from '../../Components/Card';
 import { EmptyState } from '../../Components/EmptyState';
 import { Input } from '../../Components/Input';
+import { DetailPanel } from '../../Components/Notion';
 import { HoldButton } from '../../motion/HoldButton';
 import { ProgressButton } from '../../motion/ProgressButton';
 import BodyMetricPhotoField from './BodyMetricPhotoField';
@@ -53,6 +54,9 @@ const displayMeasurementValue = (value, isImperial) => {
 
 const toStoredWeight = (weight, isImperial) => (
   Number(weight) / (isImperial ? 2.20462 : 1)
+);
+const toStoredMeasurement = (value, isImperial) => (
+  Number(value) * (isImperial ? 2.54 : 1)
 );
 
 function CountUp({ value, suffix = '', prefix = '', decimals = 1 }) {
@@ -318,6 +322,7 @@ function PhotoUploadDialog({ metric, onClose, onUpload, unit, displayWeight }) {
 
 function MetricRowMenu({
   hasPhoto,
+  onEdit,
   onViewPhoto,
   onAddPhoto,
   onReplacePhoto,
@@ -341,6 +346,13 @@ function MetricRowMenu({
       <div
         className="absolute right-0 top-full z-20 mt-1 min-w-44 rounded-lg border border-[var(--color-line)] bg-[var(--color-popover)] p-1 shadow-xl"
       >
+        <button
+          type="button"
+          className="min-h-11 w-full rounded-md px-3 py-2.5 text-left text-xs text-white hover:bg-[var(--color-hover)]"
+          onClick={() => runAction(onEdit)}
+        >
+          Edit measurement
+        </button>
         <button
           type="button"
           className="min-h-11 w-full rounded-md px-3 py-2.5 text-left text-xs text-white hover:bg-[var(--color-hover)]"
@@ -385,6 +397,9 @@ export default function BodyMetricsView({ units = 'metric', active = true }) {
   const [logWeight, setLogWeight] = useState('');
   const [logNotes, setLogNotes] = useState('');
   const [logPhoto, setLogPhoto] = useState(null);
+  const [editingMetric, setEditingMetric] = useState(null);
+  const [editDraft, setEditDraft] = useState(null);
+  const [editError, setEditError] = useState('');
   const [showQuickLog, setShowQuickLog] = useState(false);
   const [hasPhotoFilter, setHasPhotoFilter] = useState('all');
   const [sortOrder, setSortOrder] = useState('newest');
@@ -443,6 +458,10 @@ export default function BodyMetricsView({ units = 'metric', active = true }) {
     mutationFn: (data) => fitnessApi.recordBodyMetric(data),
     onSuccess: invalidateMetrics,
   });
+  const updateMetricMutation = useMutation({
+    mutationFn: ({ metricId, data }) => fitnessApi.updateBodyMetric(metricId, data),
+    onSuccess: invalidateMetrics,
+  });
   const uploadPhotoMutation = useMutation({
     mutationFn: ({ metricId, file }) => fitnessApi.uploadBodyMetricPhoto(metricId, file),
     onSuccess: invalidateMetrics,
@@ -467,6 +486,49 @@ export default function BodyMetricsView({ units = 'metric', active = true }) {
     (photo) => toMetricId(photo.metricId) === activeViewerId
   );
   const activeViewerPhoto = activeViewerIndex >= 0 ? photos[activeViewerIndex] : null;
+
+  const openMetricEditor = (metric) => {
+    setEditingMetric(metric);
+    setEditDraft({
+      date: new Date(metric.date).toISOString().slice(0, 10),
+      weight: metric.weight == null ? '' : String(displayWeightValue(metric.weight, isImperial)),
+      ...Object.fromEntries(MEASUREMENT_KEYS.map((key) => [
+        key,
+        metric[key] == null ? '' : String(displayMeasurementValue(metric[key], isImperial)),
+      ])),
+      notes: metric.notes || '',
+    });
+    setEditError('');
+  };
+
+  const handleSaveEditedMetric = async (event) => {
+    event.preventDefault();
+    if (!editingMetric || !editDraft) return;
+    const enteredValues = [editDraft.weight, ...MEASUREMENT_KEYS.map((key) => editDraft[key])];
+    if (!enteredValues.some((value) => value.trim())) {
+      setEditError('Enter at least one body measurement.');
+      return;
+    }
+
+    const data = {
+      date: editDraft.date,
+      notes: editDraft.notes.trim(),
+      ...(editDraft.weight.trim() ? { weight: toStoredWeight(editDraft.weight, isImperial) } : {}),
+      ...Object.fromEntries(MEASUREMENT_KEYS
+        .filter((key) => editDraft[key].trim())
+        .map((key) => [key, toStoredMeasurement(editDraft[key], isImperial)])),
+    };
+
+    try {
+      await updateMetricMutation.mutateAsync({ metricId: editingMetric._id, data });
+      setEditingMetric(null);
+      setEditDraft(null);
+      setEditError('');
+      setNotice('Measurement updated.');
+    } catch (error) {
+      setEditError(getApiErrorMessage(error, 'Could not update this measurement.'));
+    }
+  };
 
   const handleSaveMetric = async (event) => {
     event.preventDefault();
@@ -1003,6 +1065,7 @@ export default function BodyMetricsView({ units = 'metric', active = true }) {
                   <div className="flex justify-end border-t border-[var(--color-line)] pt-2">
                     <MetricRowMenu
                       hasPhoto={hasPhoto}
+                      onEdit={() => openMetricEditor(metric)}
                       onViewPhoto={() => openViewer(metricId)}
                       onAddPhoto={() => setUploadMetric({ ...metric, hasPhoto: false })}
                       onReplacePhoto={() => setUploadMetric({ ...metric, hasPhoto: true })}
@@ -1091,6 +1154,7 @@ export default function BodyMetricsView({ units = 'metric', active = true }) {
                       <td className="px-3 py-2">
                         <MetricRowMenu
                           hasPhoto={hasPhoto}
+                          onEdit={() => openMetricEditor(metric)}
                           onViewPhoto={() => openViewer(metricId)}
                           onAddPhoto={() => setUploadMetric({ ...metric, hasPhoto: false })}
                           onReplacePhoto={() => setUploadMetric({ ...metric, hasPhoto: true })}
@@ -1276,6 +1340,86 @@ export default function BodyMetricsView({ units = 'metric', active = true }) {
           />
         )}
       </AnimatePresence>
+
+      <DetailPanel
+        open={Boolean(editingMetric)}
+        title="Edit measurement"
+        onClose={() => {
+          setEditingMetric(null);
+          setEditDraft(null);
+          setEditError('');
+        }}
+        footer={(
+          <>
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => {
+                setEditingMetric(null);
+                setEditDraft(null);
+                setEditError('');
+              }}
+            >
+              Cancel
+            </Button>
+            <ProgressButton
+              type="submit"
+              form="body-metric-edit-form"
+              pending={updateMetricMutation.isPending}
+              disabled={!editDraft}
+            >
+              Save changes
+            </ProgressButton>
+          </>
+        )}
+      >
+        {editDraft && (
+          <form id="body-metric-edit-form" onSubmit={handleSaveEditedMetric} className="space-y-4">
+            <label className="block space-y-1">
+              <span className="text-sm font-medium text-[var(--color-text)]">Date</span>
+              <input
+                type="date"
+                value={editDraft.date}
+                onChange={(event) => setEditDraft((current) => ({ ...current, date: event.target.value }))}
+                className="w-full rounded-[var(--radius-control)] border border-[var(--color-line)] bg-[var(--color-surface)] px-3 py-2 text-sm text-[var(--color-text)]"
+                required
+              />
+            </label>
+            <Input
+              type="number"
+              min={isImperial ? '22.1' : '10'}
+              max={isImperial ? '1102' : '500'}
+              step="0.1"
+              label={`Weight (${unit})`}
+              value={editDraft.weight}
+              onChange={(event) => setEditDraft((current) => ({ ...current, weight: event.target.value }))}
+            />
+            <div className="grid grid-cols-2 gap-3">
+              {MEASUREMENT_KEYS.map((key) => (
+                <Input
+                  key={key}
+                  type="number"
+                  min="0.1"
+                  step="0.1"
+                  label={`${MEASUREMENT_LABELS[key]} (${lengthUnit})`}
+                  value={editDraft[key]}
+                  onChange={(event) => setEditDraft((current) => ({ ...current, [key]: event.target.value }))}
+                />
+              ))}
+            </div>
+            <label className="block space-y-1">
+              <span className="text-sm font-medium text-[var(--color-text)]">Notes</span>
+              <textarea
+                value={editDraft.notes}
+                onChange={(event) => setEditDraft((current) => ({ ...current, notes: event.target.value }))}
+                rows={3}
+                className="w-full resize-y rounded-[var(--radius-control)] border border-[var(--color-line)] bg-[var(--color-surface)] px-3 py-2 text-sm text-[var(--color-text)]"
+              />
+            </label>
+            {editError && <p role="alert" className="text-sm text-[var(--color-danger)]">{editError}</p>}
+          </form>
+        )}
+      </DetailPanel>
 
       {uploadMetric && (
         <PhotoUploadDialog

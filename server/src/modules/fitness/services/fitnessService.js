@@ -10,6 +10,7 @@ import {
 } from '../models/exercise.model.js';
 import { recordXp } from '../../gamification/services/xpService.js';
 import { ApiError } from '../../../utils/ApiError.js';
+import { withoutUserId } from '../../../utils/withoutUserId.js';
 import { deleteBodyMetricPhotosForUser } from './bodyMetricPhotoService.js';
 
 const PREDEFINED_WORKOUT_SPLITS = [
@@ -380,6 +381,16 @@ export const skipWorkoutExercise = async (
 
 export const recordBodyMetric = async (userId, data) => {
   const metric = await BodyMetric.create({ ...data, userId });
+  return metric;
+};
+
+export const updateBodyMetric = async (userId, metricId, data) => {
+  const metric = await BodyMetric.findOneAndUpdate(
+    { userId, _id: metricId },
+    withoutUserId(data),
+    { returnDocument: 'after', runValidators: true }
+  );
+  if (!metric) throw new ApiError(404, 'Body metric not found.');
   return metric;
 };
 

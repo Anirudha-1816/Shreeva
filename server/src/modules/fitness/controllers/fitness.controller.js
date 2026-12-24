@@ -141,6 +141,11 @@ export const recordBodyMetric = asyncHandler(async (req, res) => {
   res.status(201).json({ success: true, data: metric });
 });
 
+export const updateBodyMetric = asyncHandler(async (req, res) => {
+  const metric = await fitnessService.updateBodyMetric(req.user._id, req.params.id, req.body);
+  res.json({ success: true, data: metric });
+});
+
 export const getBodyMetrics = asyncHandler(async (req, res) => {
   const { days = 90 } = req.query;
   const metrics = await fitnessService.getBodyMetrics(req.user._id, Number(days));

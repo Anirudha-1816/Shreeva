@@ -148,6 +148,7 @@ export const fitnessApi = {
   skipWorkoutDay: (data) => apiRequest(api.post('/fitness/workouts/skip', data)),
   skipWorkoutExercise: (data) => apiRequest(api.post('/fitness/workouts/skip-exercise', data)),
   recordBodyMetric: (data) => apiRequest(api.post('/fitness/metrics', data)),
+  updateBodyMetric: (metricId, data) => apiRequest(api.put(`/fitness/metrics/${metricId}`, data)),
   getBodyMetrics: (days = 90, config = {}) => apiRequest(api.get('/fitness/metrics', { ...config, params: { days } })),
   uploadBodyMetricPhoto: (metricId, file) => {
     const formData = new FormData();
@@ -190,6 +191,7 @@ export const goalsApi = {
   getById: (id, config = {}) => apiRequest(api.get(`/goals/${id}`, config)),
   update: (id, data) => apiRequest(api.put(`/goals/${id}`, data)),
   delete: (id) => apiRequest(api.delete(`/goals/${id}`)),
+  addMilestone: (id, data) => apiRequest(api.post(`/goals/${id}/milestones`, data)),
   completeMilestone: (id, milestoneId) => apiRequest(api.post(`/goals/${id}/milestones/${milestoneId}/complete`)),
 };
 

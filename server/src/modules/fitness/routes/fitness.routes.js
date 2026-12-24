@@ -39,6 +39,7 @@ import {
   createSkippedWorkoutSession,
   deleteWorkoutSession,
   recordBodyMetric,
+  updateBodyMetric,
   getBodyMetrics,
   getBodyMetricPhotos,
   uploadBodyMetricPhoto as saveBodyMetricPhoto,
@@ -109,6 +110,7 @@ router.get('/metrics/:id/photo', validateBodyMetricId, getBodyMetricPhoto);
 router.post('/metrics/:id/photo', validateBodyMetricId, parseBodyMetricPhotoUpload, saveBodyMetricPhoto);
 router.put('/metrics/:id/photo', validateBodyMetricId, parseBodyMetricPhotoUpload, saveBodyMetricPhoto);
 router.delete('/metrics/:id/photo', validateBodyMetricId, removeBodyMetricPhoto);
+router.put('/metrics/:id', validateBodyMetricId, validate(bodyMetricSchema), updateBodyMetric);
 router.delete('/metrics/:id', validateBodyMetricId, deleteBodyMetric);
 router.post('/metrics', validate(bodyMetricSchema), recordBodyMetric);
 router.get('/metrics', getBodyMetrics);
