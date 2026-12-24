@@ -6,6 +6,7 @@ Shreeva is a MERN Progressive Web App for tracking daily activities, personal go
 
 ## Features
 
+- **Public landing**: Responsive mobile and desktop landing layouts at `/`, shown after the animated startup splash
 - **Finance**: Income/expenses, budgets, savings goals, and CSV export
 - **Habits**: Build habits and quit habits with streak tracking
 - **Tasks**: Full task management with subtasks, priorities, tags, and recurring rules
