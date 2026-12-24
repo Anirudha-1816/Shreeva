@@ -6,7 +6,44 @@ import { ApiError } from '../../../utils/ApiError.js';
 import { withoutUserId } from '../../../utils/withoutUserId.js';
 import { startOfUtcDay, startOfNextUtcDay } from '../../../utils/date.js';
 
+export const getHabitConfigurationError = (habit) => {
+  if (habit.frequency === 'x_times_week') {
+    const target = Number(habit.target || 1);
+    if (!Number.isInteger(target) || target < 1 || target > 7) {
+      return 'Weekly target must be between 1 and 7.';
+    }
+  }
+
+  if (habit.frequency === 'specific_days') {
+    const days = habit.specificDays || [];
+    if (days.length === 0) return 'Select at least one day for this habit.';
+    if (new Set(days).size !== days.length) return 'Choose each weekday only once.';
+    if (days.some((day) => !Number.isInteger(day) || day < 0 || day > 6)) {
+      return 'Choose valid weekdays for this habit.';
+    }
+  }
+
+  return null;
+};
+
+export const getHabitLogScheduleError = (habit, date, completedDaysThisWeek = 0) => {
+  if (habit.frequency === 'specific_days' && !habit.specificDays?.includes(date.getUTCDay())) {
+    return 'This habit is not scheduled for today.';
+  }
+
+  if (
+    habit.frequency === 'x_times_week'
+    && completedDaysThisWeek >= Number(habit.target || 1)
+  ) {
+    return "You've already reached this habit's weekly target.";
+  }
+
+  return null;
+};
+
 export const createHabit = async (userId, data) => {
+  const scheduleError = getHabitConfigurationError(data);
+  if (scheduleError) throw new ApiError(400, scheduleError);
   const habit = await Habit.create({ ...data, userId });
   return habit;
 };
@@ -34,6 +71,25 @@ export const logHabit = async (userId, habitId, data) => {
   if (existingLog) {
     return { log: existingLog, alreadyLogged: true };
   }
+
+  const configurationError = getHabitConfigurationError(habit);
+  if (configurationError) throw new ApiError(400, configurationError);
+
+  let completedDaysThisWeek = 0;
+  if (habit.frequency === 'x_times_week') {
+    const weekStart = new Date(today);
+    weekStart.setUTCDate(weekStart.getUTCDate() - weekStart.getUTCDay());
+    const weekEnd = new Date(weekStart);
+    weekEnd.setUTCDate(weekEnd.getUTCDate() + 7);
+    completedDaysThisWeek = await HabitLog.countDocuments({
+      userId,
+      habitId,
+      date: { $gte: weekStart, $lt: weekEnd },
+    });
+  }
+
+  const scheduleError = getHabitLogScheduleError(habit, today, completedDaysThisWeek);
+  if (scheduleError) throw new ApiError(400, scheduleError);
 
   const log = await HabitLog.create({
     userId,
@@ -106,6 +162,14 @@ export const updateStreak = async (userId, habitId, date = new Date()) => {
 };
 
 export const updateHabit = async (userId, habitId, data) => {
+  const existingHabit = await Habit.findOne({ userId, _id: habitId });
+  if (!existingHabit) throw new ApiError(404, 'Habit not found');
+  const scheduleError = getHabitConfigurationError({
+    ...existingHabit.toObject(),
+    ...data,
+  });
+  if (scheduleError) throw new ApiError(400, scheduleError);
+
   const habit = await Habit.findOneAndUpdate(
     { userId, _id: habitId },
     withoutUserId(data),

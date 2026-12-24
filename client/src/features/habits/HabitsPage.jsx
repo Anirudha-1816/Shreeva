@@ -31,7 +31,8 @@ function createDraft(habit) {
     description: habit?.description || '',
     type: habit?.type || 'build',
     frequency: habit?.frequency || 'daily',
-    target: habit?.target || 1,
+    target: habit?.target || habit?.daysPerWeek || 1,
+    specificDays: habit?.specificDays || [],
     reminderEnabled: Boolean(habit?.reminderEnabled),
     reminderTime: habit?.reminderTime || '',
   };
@@ -114,7 +115,9 @@ export default function HabitsPage() {
       description: draft.description.trim(),
       type: draft.type,
       frequency: draft.frequency,
-      target: Number(draft.target) || 1,
+      target: draft.frequency === 'x_times_week' ? Number(draft.target) || 1 : 1,
+      daysPerWeek: draft.frequency === 'x_times_week' ? Number(draft.target) || 1 : 7,
+      specificDays: draft.frequency === 'specific_days' ? draft.specificDays : [],
       reminderEnabled: draft.reminderEnabled,
       reminderTime: draft.reminderEnabled ? draft.reminderTime : undefined,
     };
@@ -149,6 +152,12 @@ export default function HabitsPage() {
           options={[{ label: 'New habit with details', onSelect: openCreate }]}
         />
       </header>
+
+      {logMutation.error && (
+        <p role="alert" className="text-sm text-[var(--color-danger)]">
+          {getApiErrorMessage(logMutation.error, 'Could not log this habit.')}
+        </p>
+      )}
 
       <div className="flex items-center gap-3 rounded-[var(--radius-control)] border border-[var(--color-line)] px-3 py-2.5">
         <span className="text-sm text-[var(--color-muted)]">Daily progress</span>
@@ -318,13 +327,45 @@ export default function HabitsPage() {
             <PropertyRow label="Frequency">
               <select value={draft.frequency} onChange={(event) => updateDraft('frequency', event.target.value)} className={inputClassName}>
                 <option value="daily">Daily</option>
-                <option value="x_times_week">X times per week</option>
+                <option value="x_times_week">Times per week</option>
                 <option value="specific_days">Specific days</option>
               </select>
             </PropertyRow>
-            <PropertyRow label="Target">
-              <input type="number" min="1" value={draft.target} onChange={(event) => updateDraft('target', event.target.value)} className={inputClassName} />
-            </PropertyRow>
+            {draft.frequency === 'x_times_week' && (
+              <PropertyRow label="Completions per week">
+                <input
+                  type="number"
+                  min="1"
+                  max="7"
+                  value={draft.target}
+                  onChange={(event) => updateDraft('target', event.target.value)}
+                  className={inputClassName}
+                  required
+                />
+              </PropertyRow>
+            )}
+            {draft.frequency === 'specific_days' && (
+              <PropertyRow label="Scheduled days">
+                <div className="grid grid-cols-2 gap-1 sm:grid-cols-4">
+                  {['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'].map((day, index) => (
+                    <label key={day} className="flex min-h-11 items-center gap-2 rounded-md px-2 text-sm text-[var(--color-text)] hover:bg-[var(--color-hover)]">
+                      <input
+                        type="checkbox"
+                        checked={draft.specificDays.includes(index)}
+                        onChange={(event) => updateDraft(
+                          'specificDays',
+                          event.target.checked
+                            ? [...draft.specificDays, index]
+                            : draft.specificDays.filter((selectedDay) => selectedDay !== index)
+                        )}
+                        className="accent-[var(--color-accent)]"
+                      />
+                      {day}
+                    </label>
+                  ))}
+                </div>
+              </PropertyRow>
+            )}
             <PropertyRow label="Reminder">
               <div className="flex items-center gap-2">
                 <input type="checkbox" checked={draft.reminderEnabled} onChange={(event) => updateDraft('reminderEnabled', event.target.checked)} className="accent-[var(--color-accent)]" />
