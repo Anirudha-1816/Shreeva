@@ -16,9 +16,11 @@ Shreeva is a MERN Progressive Web App for tracking daily activities, personal go
 - **Journal**: Private diary entries with mood tracking
 - **Notes**: Private notes with tags, pinning, and archiving
 - **Goals**: SMART goals with milestones and progress tracking
+- **Daily quests**: Challenges based on enabled modules, with XP rewards
 - **Reviews**: Daily and weekly reflection with XP rewards
 - **Gamification**: XP system, levels, streaks, achievements, leaderboards
-- **Daily reminders**: Optional push notification at 12:30 PM Asia/Kolkata to update daily logs
+- **Settings**: Profile, general preferences, module visibility, PWA installation, and reminder opt-in
+- **Daily reminders (under development)**: Optional push notification at 12:30 PM Asia/Kolkata to update daily logs
 
 ## Tech Stack
 
@@ -110,6 +112,9 @@ The API is available at `http://localhost:5000/api/v1/`:
 - `GET /api/v1/push-reminders/subscription` - Get the signed-in user's reminder status
 - `POST /api/v1/push-reminders/subscription` - Save a push subscription
 - `DELETE /api/v1/push-reminders/subscription` - Disable reminders for the account or remove a subscription
+- `GET /api/v1/quests/daily` - Get or generate today's quests
+- `POST /api/v1/quests/:questKey/complete` - Claim a quest after its requirements are met
+- `GET /api/v1/quests/weekly` - Get a weekly challenge
 - `GET /api/v1/tasks` - Get tasks (supports filtering)
 - `POST /api/v1/tasks` - Create task
 - `POST /api/v1/tasks/:id/complete` - Complete task
@@ -125,11 +130,18 @@ The API is available at `http://localhost:5000/api/v1/`:
 ## Running Tests
 
 ```bash
+# Backend
 cd server
 npm test
+
+# Client
+cd ../client
+npm test
+npm run lint
+npm run build
 ```
 
-The server test suite includes focused unit and HTTP-level authentication tests; full browser end-to-end flows still need coverage.
+The server suite includes unit, route, validation, and HTTP-level tests. The client suite contains focused unit tests. Full browser end-to-end flows still need coverage.
 
 ## Production Deployment
 
@@ -153,13 +165,14 @@ See `deploy/nginx.conf` for the complete configuration.
 
 Shreeva is a Progressive Web App:
 - Installable from browser
+- Settings includes an install action with browser-specific instructions when the native install prompt is unavailable
 - App shell and static build assets cached for instant loading
 - Authenticated API responses are not cached for offline use
 - The existing Workbox service worker displays push reminders; the browser asks for permission only after a user enables reminders in Settings.
 
 ### Daily push reminders
 
-Generate a VAPID key pair in the `server` directory with `npx web-push generate-vapid-keys`. Configure `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, and `VAPID_SUBJECT` in `server/.env` and the production server's secret environment. The public key is served to the client; keep the private key secret. All three values are required in production. Without them, reminders are disabled in development.
+Daily reminders are marked under development in Settings and require a configured backend before they can be enabled. Generate a VAPID key pair in the `server` directory with `npx web-push generate-vapid-keys`. Configure `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, and `VAPID_SUBJECT` in `server/.env` and the production server's secret environment. The public key is served to the client; keep the private key secret. All three values are required in production. Without them, reminders are disabled in development.
 
 The backend schedules reminders at 12:30 PM Asia/Kolkata and uses MongoDB's unique per-user/per-day delivery record to prevent duplicate sends. The backend must run as a continuously available Node.js process for the schedule to execute; serverless deployments need a persistent worker or an external scheduler. Push delivery while the browser is closed depends on browser and operating-system support.
 

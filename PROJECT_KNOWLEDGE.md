@@ -15,7 +15,7 @@ The repository is a JavaScript monorepo with a React/Vite client and an Express/
 - **Partial/unwired:** code or a model exists but is not mounted/called, or the feature lacks a complete workflow.
 - **Not verified:** requires a configured runtime, MongoDB, browser session, or production environment that was not available during this analysis.
 
-The root [README.md](./README.md) and [PROGRESS.md](./PROGRESS.md) contain useful intent, but include stale paths, ports, and completion claims. Use the actual source and this document as the current reference.
+The root [README.md](./README.md) and [PROGRESS.md](./PROGRESS.md) summarize current setup, features, known incomplete work, and verification. Use source and focused tests as the authority when implementation details change.
 
 ### Fast file navigation
 
@@ -56,6 +56,7 @@ No Redux store or generated API client is present. `StrictMode` is imported in `
 - Zod for request schemas in selected routes.
 - bcrypt for password hashing; jsonwebtoken for access JWTs; Node crypto for development secrets and photo IDs.
 - Helmet, CORS, and express-rate-limit for HTTP security/configuration.
+- `node-cron` and `web-push` for scheduled Web Push delivery; VAPID values are server environment secrets.
 - Node's built-in test runner (`node --test`).
 
 No Redis client, email/SMS provider, payments service, analytics vendor, or OAuth integration is used in the code found. `REDIS_URL` is only a commented future variable in `server/.env.example`.
@@ -63,8 +64,9 @@ No Redis client, email/SMS provider, payments service, analytics vendor, or OAut
 ### External runtime dependencies
 
 - MongoDB is required by the server.
+- Push reminders require a persistent backend process and a browser/operating system with Web Push support.
 - The client imports fonts from Google Fonts in CSS, so the browser makes an external font request.
-- No other external API integration was verified.
+- Web Push uses external browser push-service endpoints; no other external API integration was verified.
 
 ## 3. Relevant repository structure
 
@@ -80,7 +82,7 @@ No Redis client, email/SMS provider, payments service, analytics vendor, or OAut
 │   ├── package.json
 │   ├── vite.config.js
 │   ├── index.html
-│   ├── public/                 # icons.svg, hero.jpg, hero2.jpg, favicon.svg
+│   ├── public/                 # static assets, PWA icons, push-handler.js
 │   └── src/
 │       ├── App.jsx             # routes, guards, lazy page imports
 │       ├── main.jsx            # theme, React Query, auth and PWA providers
@@ -128,6 +130,7 @@ No Redis client, email/SMS provider, payments service, analytics vendor, or OAut
     │   │   ├── journal/
     │   │   ├── leaderboard/
     │   │   ├── notes/
+    │   │   ├── pushReminders/
     │   │   ├── quests/
     │   │   ├── reviews/
     │   │   ├── settings/
@@ -150,7 +153,7 @@ Client feature pages present:
 | Shared UI | `Components/Button.jsx`, `Card.jsx`, `ConfirmModal.jsx`, `EmptyState.jsx`, `Input.jsx`, `ProgressBar.jsx`, `StatCard.jsx` |
 | Startup screen | `Components/landing/{index,Splash,LandingMobile,LandingDesktop,parts}.jsx`, `splash.css` |
 | Older landing | `Pages/Landing/Landing.jsx`, `api/landingPageApi.js`, `Components/{HeroContent,Navbar,QuoteContent,Skeleton}.jsx` |
-| PWA | `pwa/{InstallMenuItem,IosInstallHint,OfflineBadge,UpdateToast,useOnlineStatus,usePwaInstall,usePwaUpdate}.jsx` |
+| PWA | `pwa/{InstallMenuItem,IosInstallHint,OfflineBadge,UpdateToast,useOnlineStatus,usePwaInstall,usePwaUpdate}.jsx`; `public/push-handler.js` extends the generated worker |
 | Auth | `features/auth/AuthContext.jsx`, `AuthPage.jsx`, `pages/{Login,Signup}.jsx` |
 | Dashboard/layout | `features/dashboard/Dashboard.jsx`, `features/layout/DashboardLayout.jsx` |
 | Feature screens | `features/{finance,fitness,food,goals,journal,leaderboard,notes,quests,reviews,settings,sleep,smoking}/<Feature>Page.jsx`; fitness also has `WorkoutSplitsView.jsx` |
@@ -176,6 +179,7 @@ Server feature files present (each module's files are in the named subdirectorie
 | Quests | `quest.controller.js`, `quest.routes.js`, `questService.js`, `quest.model.js` |
 | Leaderboard | `leaderboard.controller.js`, `leaderboard.routes.js`, `leaderboardService.js` |
 | Settings | `settings.controller.js`, `settings.routes.js`, `settingsService.js`, `userSettings.model.js` |
+| Push reminders | `pushReminder.controller.js`, `pushReminder.routes.js`, `pushReminderService.js`, `dailyReminderScheduler.js`, `pushSubscription.model.js`, `dailyReminderDelivery.model.js` |
 | Gamification | `constants/gamification.js`, `achievementService.js`, `xpService.js`, models `userAchievement.model.js`, `userXp.model.js`, `xpEvent.model.js` |
 
 ## 4. Architecture and data flow
@@ -195,7 +199,7 @@ Feature helpers in `src/api/index.js` return the normalized `data` payload. Auth
 
 ### Server
 
-1. `server.js` loads dotenv, validates required configuration, connects to MongoDB, then starts the HTTP server.
+1. `server.js` loads dotenv, validates required configuration, connects to MongoDB, initializes push-reminder indexes and the IST scheduler when VAPID is configured, then starts the HTTP server.
 2. `app.js` installs Helmet, CORS, health endpoint, a global limit of 300 requests per IP per 15 minutes for non-auth requests, JSON body-size limit, and unsafe-key rejection. Authentication routes are excluded from that limiter and use dedicated per-IP limits in `auth.routes.js`. Rate-limited responses include JSON error envelopes and `Retry-After`.
 3. Public landing endpoints and `/api/health` are defined directly in `app.js`.
 4. Feature routers are mounted under `/api/v1/<module>`. Auth, landing, and health routes include their own public/protected rules; other feature routers require `auth`.
@@ -236,7 +240,8 @@ Every user-owned collection generally stores a required `userId` reference to `U
 | Fitness | `Exercise`, `UserExercise`, legacy `WorkoutPlan`, `WorkoutSplit`, `WorkoutLog`, `WorkoutDayStatus`, `BodyMetric` (all defined in `exercise.model.js`). | WorkoutSplit is user-owned and embeds seven weekday entries with title/rest state and exercises; a partial unique index allows at most one active split per user. WorkoutLog may reference a split/day/title/exercise index and stores optional session ID, planned rep bounds, and a `kg`/`lbs` weight unit; older logs remain valid. WorkoutDayStatus stores full-day skips or individually skipped exercises, unique per user/local date, without creating fake exercise logs. BodyMetric photo metadata is optional and excluded from normal queries; private authenticated Cloudinary assets are accessed only through owner-scoped endpoints. |
 | Reviews | `DailyReview`, `WeeklyReview`. | Unique user/date and user/weekStart indexes enforce one review per period. |
 | Gamification | `UserXp`, `XpEvent`, `UserAchievement`. | UserXp is one-per-user; XP events and achievements are user-owned; XP event has unique `(userId, referenceId)`. |
-| Quests | `Quest`: key, title, reward, completion, start/expiry. | User-owned; daily quest instances are stored. Weekly challenge retrieval is not persisted. |
+| Quests | `Quest`: `questKey`, title, `xpReward`, completion, start/expiry. | User-owned; daily quest templates must use the model's `questKey` field. Weekly challenge retrieval is not persisted. |
+| Push reminders | `PushSubscription`: owner, endpoint, Web Push keys; `DailyReminderDelivery`: owner, IST date, send counts/status. | Subscription endpoint and keys are excluded from normal queries. Unique indexes enforce one subscription per endpoint and one delivery claim per user per India calendar day. Account deletion removes both records. |
 | Settings | `UserSettings`: enabled modules, currency, units, timezone, reminders, leaderboard visibility, XP notification preference. | User-owned. `UserSettings.currency` is canonical for settings/dashboard; legacy `User.currency` is used as the dashboard fallback and for initializing absent settings. |
 
 Model definitions are in each module's `models/` folder, except the fitness models (combined in one file). Mongoose schema constraints are not a substitute for application-level ownership checks when adding a new reference.
@@ -263,6 +268,7 @@ Base prefix is `/api/v1`. Except for auth, landing, and health, mounted API rout
 | `/goals` | `POST/GET /`; `GET/PUT/DELETE /:id`; `POST /:id/milestones/:milestoneId/complete`; `POST /:id/complete` | List accepts status. No create-milestone endpoint. |
 | `/reviews` | `POST/GET /daily`; `PUT /daily/:id`; `POST/GET /weekly`; `PUT /weekly/:id` | Current day/week are selected server-side. |
 | `/quests` | `GET /daily`, `/weekly`; `POST /:questKey/complete` | Completion is checked against activity records by the server. |
+| `/push-reminders` | Public `GET /configuration`; authenticated `GET/POST/DELETE /subscription` | Public configuration only returns the VAPID public key. Subscription data is owner-scoped; DELETE can remove one endpoint or all of that user's endpoints. |
 | `/leaderboard` | `GET /`; `GET /me` | Leaderboard accepts period/page/limit; own rank accepts period. |
 | `/settings` | `GET/PUT /`; `PATCH /modules/:module`; `GET /export`; `DELETE /` | Delete removes user-owned data in a Mongo transaction. |
 
@@ -333,14 +339,16 @@ There is no OpenAPI/Swagger specification. Read the relevant route, controller, 
 - Gamification code is in `gamification/{constants,models,services}` and is invoked by feature services; there is no standalone gamification router.
 - Server calculates XP, caps awards at 500/day, tracks level/rank/streak, and records XP events with user/reference uniqueness. XP amounts are not accepted from the client.
 - Task/habit/finance/food/fitness/sleep/journal/review/goal/quest services apply XP and/or achievement side effects.
-- Daily quest generation uses enabled module settings, persists up to three daily quest records, and completion verifies underlying user activity before XP is granted.
+- Daily quest generation uses enabled module settings, persists up to three daily quest records with the required `questKey` field, and completion verifies underlying user activity before XP is granted. `server/tests/quest-service.test.js` guards the template/model contract.
 - Weekly challenge retrieval selects a random challenge and returns it without persistence or a completion endpoint; this is a partial workflow, not a complete weekly challenge system.
 - Leaderboard reads XP and user settings to show opt-in users. The user-ranking route is `/leaderboard/me`.
 
 ### Dashboard and settings
 
 - Dashboard composes task/habit counts, same-day spending, latest sleep, currency and XP into a single response. Daily boundaries use UTC. Currency comes from `UserSettings.currency`, falling back to legacy `User.currency` and then INR.
-- Settings stores module visibility/preferences, exports selected user collections, and deletes the account plus associated collections within a transaction. Newly created settings inherit existing user currency, units, and timezone.
+- Settings exposes general preferences on the page and keeps module visibility in a dialog. It exports selected user collections and deletes the account plus associated collections, including push subscriptions and delivery claims, within a transaction. Newly created settings inherit existing user currency, units, and timezone.
+- Daily reminders are opt-in from Settings. The permission prompt is only requested from the button click; Workbox imports `client/public/push-handler.js` into the existing worker. Node-cron schedules 12:30 PM `Asia/Kolkata`; the unique `(userId, reminderDate)` claim prevents duplicate sends across processes. Delivery remains under development until deployment VAPID configuration and live browser delivery are verified.
+- PWA installation uses the browser-native prompt when `beforeinstallprompt` is available. Settings otherwise reveals platform install instructions and reports an installed standalone app.
 - Account deletion depends on MongoDB transaction support (replica set or Atlas). The stored timezone is not currently used to compute per-user day boundaries.
 
 ## 9. Cross-module dependencies and side effects
@@ -354,6 +362,7 @@ There is no OpenAPI/Swagger specification. Read the relevant route, controller, 
 - Quests read user settings and activity records across several modules, then write XP and achievements.
 - Leaderboard depends on UserSettings visibility and UserXp/XP events/user display information.
 - Settings export/delete has a hard-coded inventory of user models. Adding a user-owned model requires considering both export and deletion inventories; WorkoutDayStatus is included with the fitness records.
+- PushSubscription and DailyReminderDelivery are intentionally deleted on account removal and are not included in user data exports.
 - User-scoped records and cross-module references must be checked for ownership; a valid ObjectId is not proof that the referenced record belongs to the caller.
 
 ## 10. Environment and configuration
@@ -369,6 +378,7 @@ Only variable names are listed here; no local `.env` values were read or documen
 - `MONGO_URI` (required; `MONGO_DB_URL` is a compatibility alias)
 - `JWT_ACCESS_SECRET` (required in production; development can generate an ephemeral value)
 - `JWT_REFRESH_SECRET` (required and distinct in production; development can generate an ephemeral value)
+- `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` (must be configured together; required in production; never commit the private key)
 - `AUTH_COOKIE_SAME_SITE` (`lax`, `strict`, or `none`; production defaults to `none`, configure `lax` for the same-origin Vercel proxy)
 - `AUTH_COOKIE_DOMAIN` (optional; leave unset for a host-only cookie)
 - `BCRYPT_COST` appears in the example, but application code fixes bcrypt cost at 12 rather than reading the variable.
@@ -420,7 +430,7 @@ The following reflects the repository after the stabilization pass. Severity is 
 ### Low
 
 1. **Confirmed — some feature workflows are partial/unwired.** Recurring finance processing has no route-backed create/manage workflow and its processor looks up/populates fields inconsistent with the `RecurringRule` schema; `WorkoutPlan` has no mounted plan workflow; weekly challenge retrieval is random, unpersisted, and has no completion workflow. These require product decisions and were not expanded in the stabilization pass.
-2. **Confirmed — `PROGRESS.md` may be stale.** Its claims and setup guidance may not reflect the current code; verify against implementation.
+2. **Not runtime-verified — daily push delivery.** The opt-in UI, sender, and IST scheduler are implemented, but actual production delivery depends on VAPID secrets, persistent server uptime, MongoDB, and platform support.
 3. **Potential — overlapping preference fields remain for compatibility.** `User.currency` remains as a legacy fallback; `UserSettings.currency` is authoritative when settings exist. A migration or removal of legacy fields was intentionally not performed.
 
 ## 13. Important files and responsibilities
@@ -435,6 +445,9 @@ The following reflects the repository after the stabilization pass. Severity is 
 - `client/src/features/auth/AuthContext.jsx`: startup refresh, login/signup/logout state, and auth retry state.
 - `client/src/api/axios.js`: same-origin API base URL, in-memory Bearer token, cookie refresh request, one-time 401 retry, unauthorized event, and `Retry-After` cooldown handling.
 - `client/src/api/index.js`: feature HTTP helper map; check each helper against server routes.
+- `client/src/pwa/InstallMenuItem.jsx` and `usePwaInstall.js`: native PWA install prompt, installed-state detection, and fallback instructions.
+- `client/src/features/settings/SettingsPage.jsx` and `DailyReminderSettings.jsx`: general preferences, module dialog, PWA install control, and push-reminder opt-in.
+- `client/pwa.config.js` and `client/public/push-handler.js`: generated worker configuration and push-notification display/click handling.
 - `client/src/features/layout/DashboardLayout.jsx`: shared navigation and shell.
 - `client/src/features/dashboard/Dashboard.jsx`: dashboard aggregation consumer.
 - `client/vite.config.js`, `client/pwa.config.js`, and `client/vercel.json`: dev proxy/build plugins, PWA manifest/caching, and production API/SPA rewrites.
@@ -451,6 +464,8 @@ The following reflects the repository after the stabilization pass. Severity is 
 - `server/src/middleware/errorHandler.js`: API/Mongoose error conversion.
 - `server/src/modules/auth/services/auth.service.js`: credentials and access-token issuance.
 - `server/src/modules/gamification/services/xpService.js`: XP idempotency, cap, levels, streak helpers.
+- `server/src/modules/quests/services/questService.js`: daily quest generation and activity-checked completion; keep template keys aligned with `Quest.questKey`.
+- `server/src/modules/pushReminders/`: authenticated subscription API, private subscription storage, per-day delivery claims, VAPID sender, and scheduler.
 - `server/src/modules/settings/controllers/settings.controller.js`: maps authenticated HTTP requests to settings services and returns standard response envelopes.
 - `server/src/modules/settings/services/settingsService.js`: settings defaults, data export, transactional deletion.
 - `server/src/modules/dashboard/services/dashboardService.js`: cross-module summary.
@@ -475,14 +490,13 @@ The following reflects the repository after the stabilization pass. Severity is 
 
 ## 15. Verification and limits of this analysis
 
-Current baseline checked during this repository review:
+Current automated baseline checked during the latest feature work:
 
-- `client`: `npm test` — 18 tests passed.
-- `server`: `npm test` — 66 tests passed.
-- The client production build and targeted ESLint for the startup gate passed earlier in this task.
+- `client`: `npm test` — 18 tests passed; `npm run lint` and `npm run build` passed after PWA installation/settings updates.
+- `server`: `npm test` — 71 tests passed, including quest schema and push-route smoke tests.
 - The root has no `package.json`; run npm scripts from `client/` or `server/`.
 
-These are static/unit-test checks. MongoDB-backed runtime behavior, production cookie/CORS deployment, account deletion transactions, and live PWA installation were not verified in this review. No local `.env` values or secrets were copied into this document. Test counts can change as coverage evolves; rerun the package tests when needed.
+These are static/unit-test checks. MongoDB-backed runtime behavior, production cookie/CORS deployment, account deletion transactions, real PWA installation, and live/closed-browser push delivery were not verified. No local `.env` values or secrets were copied into this document. Test counts can change as coverage evolves; rerun package tests when needed.
 
 ## 16. Stabilization checklist
 
@@ -505,15 +519,18 @@ This checklist records an earlier stabilization pass; use the current baseline i
 | Seed workflow | Fixed | Added explicit `npm run seed`; exercise/category upserts are insert-only/idempotent; category seeding requires an existing user ID. Not exercised against MongoDB. |
 | Partial features | Blocked | Recurring finance, legacy `WorkoutPlan` routes, and persisted/completable weekly challenges need separate product scope; user workout splits now have their own implemented API and UI workflow. |
 | XP date update | Verified | `$inc` now contains numeric `totalXp` only; `lastActiveDate` is written with `$set`. Focused regression test passes; repository search found no other production `$inc` usage. |
+| Daily quest generation schema | Verified | Templates used `key` while the Mongoose model requires `questKey`, causing `insertMany` validation failures. Templates now use `questKey`; a model-validation regression test and full server suite pass. |
+| Daily push reminders | Implemented; under development | Existing Workbox worker handles pushes; opt-in is user-initiated; VAPID sender and 12:30 PM IST scheduler use unique daily delivery claims. Unit/route tests pass; live delivery and production configuration remain unverified. |
 | API 429/query amplification | Verified | Dashboard passed React Query context into `tasksApi.getToday`, producing serialized `client`, `queryKey`, and `signal` query params. Query functions now explicitly pass arguments/signals; stale/refocus requests and automatic 429 retries are reduced; client cooldown honors `Retry-After`; global IP limit is 300/15m and excludes separately limited auth routes. HTTP smoke tests verified both limiter tiers and JSON/Retry-After responses. |
 | Smoking controller error handling | Verified | Replaced per-handler `try/catch` blocks with the shared async wrapper and standard response envelope. |
 | Destructive-action confirmations | Verified | Shared `ConfirmModal` is used for task, habit, note, and journal deletion; smoking-progress reset; account deletion; and logout. |
 | Client loading/error states | Verified | Added explicit query-state handling for affected feature screens and per-budget status, including retry and no-data/error distinctions. |
 | Regression coverage | Verified | At the time of the stabilization pass, server/client tests and frontend lint/build passed. Current test counts are in section 15. MongoDB-backed split CRUD/logging and authenticated browser flows were not exercised. |
 
-## 17. Current workspace handoff
+## 17. Current feature notes
 
 - The current startup flow shows the dumbbell screen until auth initialization finishes and at least three seconds elapse. After the gate, `/` redirects to `/signup`; the public route sends an already-authenticated user to `/app/dashboard`.
 - The PWA manifest starts at `/`. The startup gate is global in `App.jsx`, so it runs on direct PWA launches and other routes.
-- `client/src/Components/landing/Splash.jsx` has a pending user edit to its tagline; preserve it before changing the startup screen. Always inspect `git status` before touching files, since this note may become stale as the worktree changes.
-- The startup gate compiled and passed targeted ESLint; it was not browser-tested in this review.
+- Settings keeps general preferences visible on the page and module visibility in a dialog. Its app-install action uses a native prompt when available and browser instructions otherwise.
+- The Daily Quests failure caused by the template `key`/model `questKey` mismatch has a regression test. The complete backend test suite passed after the fix.
+- Push reminders are explicitly marked under development in Settings. Production VAPID values and live scheduled delivery must be verified before describing them as production-ready.

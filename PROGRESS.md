@@ -1,159 +1,65 @@
-# Shreeva Development Progress
+# Shreeva Development Status
 
-## Completed (100%)
+Updated: 2026-12-24
 
-### Server Infrastructure
-- [x] Project structure (client/ server/)
-- [x] Express app with security (helmet, cors, mongo-sanitize, rate-limit)
-- [x] JWT authentication (signup, login, logout, me) with Bearer access tokens
-- [x] Global error handling
-- [x] Health check endpoint
-- [x] Database connection (Mongoose)
+Shreeva is under active development. Feature code and passing unit tests do not imply that every workflow has been verified against a live MongoDB instance, browser, or production deployment.
 
-### Server Models (18+ models)
-- User, UserSettings
-- Task, Habit, HabitLog
-- XpEvent, UserXp
-- Transaction, Category, Budget, SavingsGoal, RecurringRule
-- SmokingProfile, SmokingLog, CravingLog
-- Meal, WaterLog
-- SleepLog
-- JournalEntry
-- Note
-- Goal, Milestone
-- Exercise, WorkoutPlan, WorkoutLog, BodyMetric
-- DailyReview, WeeklyReview
-- Quest, WeeklyChallenge
-- UserAchievement
+## Implemented areas
 
-### Server Services (15+ services)
-- AuthService, XpService, AchievementService, QuestService, LeaderboardService
-- TaskService, HabitService
-- FinanceService, FoodService, SmokingService
-- SleepService, JournalService, NoteService, GoalService
-- ReviewService, FitnessService
+- **Authentication and API:** Express/Mongoose modules, Bearer access tokens, rotating HTTP-only refresh cookies, request validation, error envelopes, and health check.
+- **Activity tracking:** Client and server modules for tasks, habits, finance, food and water, fitness, sleep, smoking, journal, notes, goals, reviews, and dashboard data.
+- **Quests and gamification:** Daily quests are generated from enabled modules and validated against the `Quest` model. Completion checks activity on the server before awarding XP. Daily quest identifiers use `questKey`.
+- **Settings:** Profile management, general preferences on the Settings page, module visibility in a dialog, and account deletion/export workflows.
+- **PWA:** Workbox app-shell support, user-controlled service-worker updates, and an installation action with browser instructions when the native prompt is unavailable.
+- **Push reminders (under development):** Authenticated subscription management, VAPID support, push handling in the existing worker, and a 12:30 PM Asia/Kolkata scheduler are implemented. Production VAPID configuration and live end-to-end delivery still need to be verified.
+- **Body metrics:** Unit-aware tracking, progress views, and optional private photos through authenticated endpoints.
+- **Startup experience:** Responsive animated Shreeva splash screen.
 
-### Server Routes (All REST endpoints)
-- All routes mounted with proper validation and auth
-- 100% of endpoints follow REST conventions with proper status codes
+## Known incomplete or unverified work
 
-### Security (100%)
-- [x] bcrypt password hashing (cost 12)
-- [x] Short-lived JWT access tokens with Bearer authorization
-- [x] In-memory client token clearing on logout and unauthorized responses
-- [x] No ambient auth cookies; protected API routes require a Bearer token
-- [x] Rate limiting on auth endpoints
-- [x] Input sanitization
-- [x] Helmet headers
-- [x] CORS allowlist
+- Weekly challenges are selected and returned, but are not persisted and do not have a completion workflow.
+- Recurring finance rules do not yet have a complete route-backed create/manage/scheduling workflow.
+- Push delivery depends on valid deployment VAPID secrets, a continuously running backend, MongoDB indexes, and platform/browser support. Serverless deployments need a persistent worker or external scheduler.
+- Live database-backed workflows, production CORS/proxy behavior, real PWA installation, and closed-browser push delivery require environment-specific verification.
+- Full browser end-to-end test coverage is not yet available.
 
-### Deployment (100%)
-- [x] PM2 ecosystem.config.js
-- [x] nginx.conf with load balancing
-- [x] .env.example with all required variables
+## Local development
 
-## Client UI Status
+Requirements: Node.js 20.19+, npm, and MongoDB. Account deletion and other transactions require a replica set or MongoDB Atlas.
 
-The client infrastructure files have been created but the file system had issues persisting the JSX files. The essential structure is:
-
-```
-client/
-├── package.json (with correct dependencies)
-├── vite.config.js (with PWA plugin)
-├── index.html
-├── public/
-│   └── index.html
-└── src/
-    ├── main.jsx
-    ├── App.jsx
-    ├── index.css (design tokens)
-    ├── api/
-    │   └── axios.js
-    ├── components/
-    │   ├── Button.jsx
-    │   ├── Card.jsx
-    │   ├── Input.jsx
-    │   ├── ProgressBar.jsx
-    │   ├── EmptyState.jsx
-    │   └── ErrorState.jsx
-    ├── features/
-    │   ├── auth/
-    │   │   ├── AuthContext.jsx
-    │   │   └── pages/
-    │   │       ├── Login.jsx
-    │   │       └── Signup.jsx
-    │   ├── dashboard/
-    │   │   └── Dashboard.jsx
-    │   ├── tasks/
-    │   │   └── components/
-    │   │       └── TaskList.jsx
-    │   └── habits/
-    │       └── components/
-    │           └── HabitList.jsx
-    └── ... (other feature folders)
-```
-
-## How to Run
-
-### Server
-```bash
+```powershell
+# Backend
 cd server
 npm install
-cp .env.example .env
-# Configure MongoDB URI and JWT secrets
+# Create .env from .env.example and set MONGO_URI before starting.
 npm start
-# Server runs on port 1816
-```
 
-### Client
-```bash
+# In a second terminal
 cd client
 npm install
 npm run dev
-# Client runs on port 5173
 ```
 
-## API Endpoints
+The backend defaults to port `5000`; set `PORT` in `server/.env` to override it. The Vite client runs on port `5173` and proxies `/api` to the backend. `VITE_API_PROXY_TARGET` can override the development proxy destination.
 
-All endpoints are at `http://localhost:5000/api/v1/`:
+For production push reminders, configure `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, and `VAPID_SUBJECT` in deployment secrets. See [README.md](./README.md); never commit the private key.
 
-- `POST /auth/signup` - Create account
-- `POST /auth/login` - Login
-- `POST /auth/logout` - Logout
-- `GET /auth/me` - Get current user
-- `GET /tasks` - Get tasks (supports filtering)
-- `POST /tasks` - Create task
-- `POST /tasks/:id/complete` - Complete task
-- `GET /habits` - Get habits
-- `POST /habits` - Create habit
-- `POST /habits/:habitId/log` - Log habit completion
-- `GET /finance/transactions` - Get transactions
-- `POST /finance/transactions` - Create transaction
-- `GET /journal` - Get diary entries
-- `POST /journal` - Create entry
-- And many more...
+## Verification
 
-## XP System
+Run commands from the package directory:
 
-Daily XP cap: 500 XP
+```bash
+# server/
+npm test
 
-| Action | XP |
-|--------|-----|
-| Complete a task | 10 (15 for high priority) |
-| Log a habit | 10 |
-| Complete all of today's habits | +25 bonus |
-| Complete a workout | 25 |
-| New personal record | +15 bonus |
-| Hit the daily water goal | 10 |
-| Write a diary entry | 10 |
-| Complete daily review | 15 |
-| Complete weekly review | 40 |
-| Daily quest complete | 15-30 |
+# client/
+npm test
+npm run lint
+npm run build
+```
 
-## Technical Notes
+Most recently verified: 71 server tests and 18 client tests passed; the client lint and production build passed. Rerun checks after changes because test totals and results can change.
 
-- All XP is awarded server-side (client never sends XP amounts)
-- XP actions are idempotent (same referenceId cannot pay twice)
-- Daily XP cap enforced at 500 XP
-- All database queries scoped by userId for data isolation
-- Private data (diary, smoking, money) never shown in public areas
+## API reference
+
+The API base path is `/api/v1`. See [README.md](./README.md) for documented endpoints. Feature routes are mounted in `server/src/app.js`; check their route, controller, service, and model before relying on an API helper as the contract.

@@ -11,6 +11,8 @@ Frontend requests flow from a feature page through `client/src/api/index.js` and
 ## Critical conventions and business rules
 
 - Feature APIs use the `{ success, data }` response envelope. Check the actual route/controller and helper before changing a contract.
+- Daily quest templates, stored Quest documents, and completion routes use the `questKey` field; keep it aligned with the Mongoose model.
+- Push reminders extend the existing generated Workbox service worker. Never add a duplicate worker, and request notification permission only from an explicit user action.
 - Derive user ownership from authenticated request context. Validate ownership of referenced records, not only their IDs.
 - `UserSettings.currency` is canonical; legacy `User.currency` is a compatibility fallback.
 - XP is server-authoritative and idempotent. `$inc` is for numeric values; dates such as `lastActiveDate` belong in `$set`.
@@ -27,8 +29,13 @@ Frontend requests flow from a feature page through `client/src/api/index.js` and
 ## Important files — modify with care
 
 - `client/src/api/axios.js` and `client/src/api/index.js`: shared transport, in-memory Bearer auth, and feature API contracts.
+- `client/src/pwa/InstallMenuItem.jsx` and `client/src/pwa/usePwaInstall.js`: native PWA install prompt and platform fallback guidance.
+- `client/src/features/settings/SettingsPage.jsx` and `DailyReminderSettings.jsx`: general settings, module visibility, installation, and reminder opt-in UI.
+- `client/pwa.config.js` and `client/public/push-handler.js`: generated service-worker configuration and push display/click behavior.
 - `client/src/App.jsx` and `client/src/features/auth/AuthContext.jsx`: route protection and authentication lifecycle.
 - `server/src/app.js`, `server/src/middleware/`, and `server/src/modules/auth/`: route mounting, request pipeline, and authentication.
+- `server/src/modules/quests/`: daily quest generation and completion; `server/tests/quest-service.test.js` guards the quest schema contract.
+- `server/src/modules/pushReminders/` and `server/server.js`: authenticated subscription API, MongoDB delivery claims, VAPID sender, IST scheduler, and lifecycle.
 - `server/src/modules/settings/` and `server/src/modules/dashboard/`: settings defaults/currency and cross-feature aggregation.
 - User-owned model schemas, indexes, export/delete inventories, and `server/src/modules/gamification/services/xpService.js`: changes can affect existing user data and connected features.
 - `client/src/Components/ConfirmModal.jsx`: shared destructive-action UX.

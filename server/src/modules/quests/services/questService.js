@@ -16,24 +16,24 @@ import { startOfUtcDay, startOfNextUtcDay } from '../../../utils/date.js';
 // Quest definitions by module
 const QUEST_TEMPLATES = {
   habits: [
-    { key: 'LOG_3_HABITS', title: 'Log 3 Habits', description: 'Complete at least 3 habits today', xpReward: 25 },
-    { key: 'ALL_HABITS_TODAY', title: 'All Habits Complete', description: 'Complete all your daily habits', xpReward: 30 },
+    { questKey: 'LOG_3_HABITS', title: 'Log 3 Habits', description: 'Complete at least 3 habits today', xpReward: 25 },
+    { questKey: 'ALL_HABITS_TODAY', title: 'All Habits Complete', description: 'Complete all your daily habits', xpReward: 30 },
   ],
   fitness: [
-    { key: 'COMPLETE_WORKOUT', title: 'Complete a Workout', description: 'Finish your planned workout', xpReward: 30 },
+    { questKey: 'COMPLETE_WORKOUT', title: 'Complete a Workout', description: 'Finish your planned workout', xpReward: 30 },
   ],
   food: [
-    { key: 'LOG_MEALS', title: 'Log Your Meals', description: 'Log breakfast, lunch, and dinner', xpReward: 20 },
-    { key: 'DAILY_WATER', title: 'Daily Hydration', description: 'Hit your daily water goal', xpReward: 20 },
+    { questKey: 'LOG_MEALS', title: 'Log Your Meals', description: 'Log breakfast, lunch, and dinner', xpReward: 20 },
+    { questKey: 'DAILY_WATER', title: 'Daily Hydration', description: 'Hit your daily water goal', xpReward: 20 },
   ],
   tasks: [
-    { key: 'FINISH_2_TASKS', title: 'Task Finisher', description: 'Complete 2 tasks', xpReward: 25 },
-    { key: 'HIGH_PRIORITY_TASK', title: 'Priority Finish', description: 'Complete a high-priority task', xpReward: 20 },
+    { questKey: 'FINISH_2_TASKS', title: 'Task Finisher', description: 'Complete 2 tasks', xpReward: 25 },
+    { questKey: 'HIGH_PRIORITY_TASK', title: 'Priority Finish', description: 'Complete a high-priority task', xpReward: 20 },
   ],
   other: [
-    { key: 'WRITE_DIARY', title: 'Daily Reflection', description: 'Write a diary entry', xpReward: 20 },
-    { key: 'LOG_SLEEP', title: 'Rest Well', description: 'Log your sleep', xpReward: 15 },
-    { key: 'LOG_EXPENSE', title: 'Money Tracker', description: 'Log an expense today', xpReward: 10 },
+    { questKey: 'WRITE_DIARY', title: 'Daily Reflection', description: 'Write a diary entry', xpReward: 20 },
+    { questKey: 'LOG_SLEEP', title: 'Rest Well', description: 'Log your sleep', xpReward: 15 },
+    { questKey: 'LOG_EXPENSE', title: 'Money Tracker', description: 'Log an expense today', xpReward: 10 },
   ],
 };
 
@@ -68,7 +68,7 @@ export const getTodaysQuests = async (userId, enabledModules = []) => {
   // Always include at least one task quest
   if (enabledModules.includes('tasks')) {
     questsToCreate.push({ userId, ...QUEST_TEMPLATES.tasks[0] });
-    selectedKeys.add(QUEST_TEMPLATES.tasks[0].key);
+    selectedKeys.add(QUEST_TEMPLATES.tasks[0].questKey);
   }
 
   // Add quests based on enabled modules
@@ -76,9 +76,9 @@ export const getTodaysQuests = async (userId, enabledModules = []) => {
     const templates = QUEST_TEMPLATES[module];
     if (templates && templates.length > 0) {
       const template = templates[Math.floor(Math.random() * templates.length)];
-      if (!selectedKeys.has(template.key)) {
+      if (!selectedKeys.has(template.questKey)) {
         questsToCreate.push({ userId, ...template });
-        selectedKeys.add(template.key);
+        selectedKeys.add(template.questKey);
       }
     }
   }
@@ -87,9 +87,9 @@ export const getTodaysQuests = async (userId, enabledModules = []) => {
   const allTemplates = [...(QUEST_TEMPLATES.habits || []), ...(QUEST_TEMPLATES.other || [])];
   while (questsToCreate.length < 3 && allTemplates.length > 0) {
     const template = allTemplates[Math.floor(Math.random() * allTemplates.length)];
-    if (!selectedKeys.has(template.key)) {
+    if (!selectedKeys.has(template.questKey)) {
       questsToCreate.push({ userId, ...template });
-      selectedKeys.add(template.key);
+      selectedKeys.add(template.questKey);
     } else {
       break;
     }

@@ -267,7 +267,10 @@ export default function SettingsPage() {
       <section className="rounded-[var(--radius-popover)] border border-[var(--color-line)] p-4">
         <h2 className="text-sm font-semibold text-[var(--color-text)]">App installation</h2>
         <p className="mt-2 text-sm text-[var(--color-muted)]">Install Shreeva for a cleaner app experience.</p>
-        <InstallMenuItem className="mt-3 min-h-11 rounded-[var(--radius-control)] border border-[var(--color-line)] px-4 text-sm font-semibold text-[var(--color-text)] hover:bg-[var(--color-hover)]" />
+        <InstallMenuItem
+          showFallback
+          className="mt-3 min-h-11 rounded-[var(--radius-control)] border border-[var(--color-line)] px-4 text-sm font-semibold text-[var(--color-text)] hover:bg-[var(--color-hover)]"
+        />
       </section>
 
       <DailyReminderSettings />
