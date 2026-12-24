@@ -52,6 +52,7 @@ export function createPwaConfig() {
       ],
     },
     workbox: {
+      importScripts: ['/push-handler.js'],
       // Precache the app shell and static build assets.
       globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
       // WHY: API responses can contain private account data and must never enter a cache.

@@ -18,6 +18,7 @@ Shreeva is a MERN Progressive Web App for tracking daily activities, personal go
 - **Goals**: SMART goals with milestones and progress tracking
 - **Reviews**: Daily and weekly reflection with XP rewards
 - **Gamification**: XP system, levels, streaks, achievements, leaderboards
+- **Daily reminders**: Optional push notification at 12:30 PM Asia/Kolkata to update daily logs
 
 ## Tech Stack
 
@@ -105,6 +106,10 @@ The API is available at `http://localhost:5000/api/v1/`:
 - `POST /api/v1/auth/logout` - Logout
 - `POST /api/v1/auth/refresh` - Rotate the refresh cookie and issue a new access token
 - `GET /api/v1/auth/me` - Get current user
+- `GET /api/v1/push-reminders/configuration` - Get public push configuration
+- `GET /api/v1/push-reminders/subscription` - Get the signed-in user's reminder status
+- `POST /api/v1/push-reminders/subscription` - Save a push subscription
+- `DELETE /api/v1/push-reminders/subscription` - Disable reminders for the account or remove a subscription
 - `GET /api/v1/tasks` - Get tasks (supports filtering)
 - `POST /api/v1/tasks` - Create task
 - `POST /api/v1/tasks/:id/complete` - Complete task
@@ -150,6 +155,13 @@ Shreeva is a Progressive Web App:
 - Installable from browser
 - App shell and static build assets cached for instant loading
 - Authenticated API responses are not cached for offline use
+- The existing Workbox service worker displays push reminders; the browser asks for permission only after a user enables reminders in Settings.
+
+### Daily push reminders
+
+Generate a VAPID key pair in the `server` directory with `npx web-push generate-vapid-keys`. Configure `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, and `VAPID_SUBJECT` in `server/.env` and the production server's secret environment. The public key is served to the client; keep the private key secret. All three values are required in production. Without them, reminders are disabled in development.
+
+The backend schedules reminders at 12:30 PM Asia/Kolkata and uses MongoDB's unique per-user/per-day delivery record to prevent duplicate sends. The backend must run as a continuously available Node.js process for the schedule to execute; serverless deployments need a persistent worker or an external scheduler. Push delivery while the browser is closed depends on browser and operating-system support.
 
 ## Security Features
 

@@ -29,6 +29,7 @@ import { Quest } from '../../quests/models/quest.model.js';
 import { XpEvent } from '../../gamification/models/xpEvent.model.js';
 import { UserXp } from '../../gamification/models/userXp.model.js';
 import { UserAchievement } from '../../gamification/models/userAchievement.model.js';
+import { deleteUserPushData } from '../../pushReminders/services/pushReminderService.js';
 import { deleteBodyMetricPhotosForUser } from '../../fitness/services/bodyMetricPhotoService.js';
 import { ApiError } from '../../../utils/ApiError.js';
 import { withoutUserId } from '../../../utils/withoutUserId.js';
@@ -154,6 +155,7 @@ export const deleteAccount = async (userId) => {
       for (const model of Object.values(USER_DATA_MODELS)) {
         await model.deleteMany({ userId }, { session });
       }
+      await deleteUserPushData(userId, session);
       await RefreshToken.deleteMany({ userId }, { session });
       const userDeletion = await User.deleteOne({ _id: userId }, { session });
       if (!userDeletion.deletedCount) throw new ApiError(404, 'User not found');

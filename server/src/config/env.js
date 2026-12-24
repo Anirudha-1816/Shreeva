@@ -27,6 +27,9 @@ export const env = {
   JWT_REFRESH_EXPIRY: '30d',
   AUTH_COOKIE_SAME_SITE: cookieSameSite,
   AUTH_COOKIE_DOMAIN: process.env.AUTH_COOKIE_DOMAIN?.trim() || undefined,
+  VAPID_PUBLIC_KEY: process.env.VAPID_PUBLIC_KEY?.trim() || undefined,
+  VAPID_PRIVATE_KEY: process.env.VAPID_PRIVATE_KEY?.trim() || undefined,
+  VAPID_SUBJECT: process.env.VAPID_SUBJECT?.trim() || undefined,
   BCRYPT_COST: 12,
 };
 
@@ -43,6 +46,34 @@ export function validateEnv() {
   });
   if (missing.length > 0) {
     throw new Error(`Missing required environment variables: ${missing.join(', ')}`);
+  }
+
+  const vapidValues = [
+    env.VAPID_PUBLIC_KEY,
+    env.VAPID_PRIVATE_KEY,
+    env.VAPID_SUBJECT,
+  ];
+  const configuredVapidValues = vapidValues.filter(Boolean).length;
+  if (configuredVapidValues > 0 && configuredVapidValues < vapidValues.length) {
+    throw new Error('VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, and VAPID_SUBJECT must be configured together');
+  }
+  if (isProduction && configuredVapidValues !== vapidValues.length) {
+    throw new Error('VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, and VAPID_SUBJECT are required in production');
+  }
+  if (
+    env.VAPID_PUBLIC_KEY
+    && !/^[A-Za-z0-9_-]{80,90}$/.test(env.VAPID_PUBLIC_KEY)
+  ) {
+    throw new Error('VAPID_PUBLIC_KEY is not a valid generated VAPID public key');
+  }
+  if (
+    env.VAPID_PRIVATE_KEY
+    && !/^[A-Za-z0-9_-]{40,50}$/.test(env.VAPID_PRIVATE_KEY)
+  ) {
+    throw new Error('VAPID_PRIVATE_KEY is not a valid generated VAPID private key');
+  }
+  if (env.VAPID_SUBJECT && !/^(mailto:\S+@\S+|https:\/\/\S+)$/i.test(env.VAPID_SUBJECT)) {
+    throw new Error('VAPID_SUBJECT must be a mailto: address or an HTTPS URL');
   }
 
   if (generatedSecrets.length > 0) {

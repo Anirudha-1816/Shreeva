@@ -22,6 +22,7 @@ import questRoutes from './modules/quests/routes/quest.routes.js';
 import leaderboardRoutes from './modules/leaderboard/routes/leaderboard.routes.js';
 import fitnessRoutes from './modules/fitness/routes/fitness.routes.js';
 import dashboardRoutes from './modules/dashboard/routes/dashboard.routes.js';
+import pushReminderRoutes from './modules/pushReminders/routes/pushReminder.routes.js';
 
 dotenv.config();
 
@@ -114,6 +115,7 @@ app.use('/api/v1/leaderboard', leaderboardRoutes);
 app.use('/api/v1/settings', settingsRoutes);
 app.use('/api/v1/fitness', fitnessRoutes);
 app.use('/api/v1/dashboard', dashboardRoutes);
+app.use('/api/v1/push-reminders', pushReminderRoutes);
 
 app.use('/api', (req, res, next) => {
   next(new ApiError(404, 'API endpoint not found'));

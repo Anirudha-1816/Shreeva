@@ -8,6 +8,7 @@ import { ConfirmModal } from '../../Components/ConfirmModal';
 import { ProfileAvatar } from '../../Components/ProfileAvatar';
 import { useDialogFocus } from '../../Components/useDialogFocus';
 import { InstallMenuItem } from '../../pwa/InstallMenuItem.jsx';
+import DailyReminderSettings from './DailyReminderSettings.jsx';
 import { useAuth } from '../auth/AuthContext';
 import { useTheme } from '../../hooks/useTheme';
 
@@ -265,6 +266,8 @@ export default function SettingsPage() {
         <p className="mt-2 text-sm text-[var(--color-muted)]">Install Shreeva for a cleaner app experience.</p>
         <InstallMenuItem className="mt-3 min-h-11 rounded-[var(--radius-control)] border border-[var(--color-line)] px-4 text-sm font-semibold text-[var(--color-text)] hover:bg-[var(--color-hover)]" />
       </section>
+
+      <DailyReminderSettings />
 
       <section className="rounded-[var(--radius-popover)] border border-[var(--color-danger)]/30 p-4">
         <h2 className="text-sm font-semibold text-[var(--color-danger)]">Danger zone</h2>

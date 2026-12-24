@@ -242,3 +242,13 @@ export const settingsApi = {
   exportData: () => apiRequest(api.get('/settings/export')),
   deleteAccount: () => apiRequest(api.delete('/settings')),
 };
+
+// ==================== PUSH REMINDERS ====================
+export const pushReminderApi = {
+  getConfiguration: (config = {}) => apiRequest(api.get('/push-reminders/configuration', config)),
+  getSubscriptionStatus: (config = {}) => apiRequest(api.get('/push-reminders/subscription', config)),
+  saveSubscription: (subscription) => apiRequest(api.post('/push-reminders/subscription', subscription)),
+  removeSubscription: (endpoint) => apiRequest(api.delete('/push-reminders/subscription', {
+    data: endpoint ? { endpoint } : {},
+  })),
+};
