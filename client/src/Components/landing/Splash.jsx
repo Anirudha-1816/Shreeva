@@ -2,7 +2,7 @@ export default function Splash() {
   return (
     <div className="splash" role="status" aria-label="Loading Shreeva">
       <div className="s-halo" aria-hidden="true" />
-      <p className="s-tagline" aria-hidden="true">Build better habits. Become your best.</p>
+      <p className="s-tagline" aria-hidden="true"></p>
       <p className="s-wordmark" aria-hidden="true">Shreeva</p>
       <div className="s-scene" aria-hidden="true">
         <div className="s-visual">
