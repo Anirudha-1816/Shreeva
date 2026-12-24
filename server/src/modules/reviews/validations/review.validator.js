@@ -14,10 +14,21 @@ const weeklyReviewFields = {
   summary: z.string().trim().optional(),
   reflection: z.string().trim().optional(),
   nextWeekFocus: z.string().trim().optional(),
-  xpEarned: z.number().min(0).optional(),
 };
 
-export const dailyReviewSchema = z.object(dailyReviewFields);
+const hasDailyReflection = (review) => (
+  review.mood !== undefined
+  || Boolean(review.win || review.lesson || review.tomorrowFocus)
+);
+const hasWeeklyReflection = (review) => (
+  Boolean(review.summary || review.reflection || review.nextWeekFocus)
+);
+
+export const dailyReviewSchema = z.object(dailyReviewFields).refine(hasDailyReflection, {
+  message: 'Add a reflection or select a mood.',
+});
 export const updateDailyReviewSchema = dailyReviewSchema;
-export const weeklyReviewSchema = z.object(weeklyReviewFields);
+export const weeklyReviewSchema = z.object(weeklyReviewFields).refine(hasWeeklyReflection, {
+  message: 'Add at least one reflection.',
+});
 export const updateWeeklyReviewSchema = weeklyReviewSchema;

@@ -1,97 +1,217 @@
-import { useQuery } from '@tanstack/react-query';
-import { motion, useReducedMotion } from 'framer-motion';
+import { useEffect, useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { reviewsApi } from '../../api';
 import { getApiErrorMessage } from '../../api/response';
 import { Button } from '../../Components/Button';
-import { CountFooter, NotionTable, TableHeader } from '../../Components/Notion';
+import { ProgressButton } from '../../motion/ProgressButton';
+
+const EMPTY_DAILY = { mood: '', win: '', lesson: '', tomorrowFocus: '' };
+const EMPTY_WEEKLY = { summary: '', reflection: '', nextWeekFocus: '' };
+
+const toDailyDraft = (review) => ({
+  mood: review?.mood ? String(review.mood) : '',
+  win: review?.win || '',
+  lesson: review?.lesson || '',
+  tomorrowFocus: review?.tomorrowFocus || '',
+});
+
+const toWeeklyDraft = (review) => ({
+  summary: review?.summary || '',
+  reflection: review?.reflection || '',
+  nextWeekFocus: review?.nextWeekFocus || '',
+});
+
+function ReviewTextarea({ label, value, onChange, rows = 4 }) {
+  return (
+    <label className="block space-y-1.5">
+      <span className="text-sm font-medium text-[var(--color-text)]">{label}</span>
+      <textarea
+        value={value}
+        onChange={onChange}
+        rows={rows}
+        className="w-full resize-y rounded-[var(--radius-control)] border border-[var(--color-line)] bg-[var(--color-surface)] px-3 py-2 text-sm text-[var(--color-text)] outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-accent)]"
+      />
+    </label>
+  );
+}
 
 export default function ReviewsPage() {
-  const reducedMotion = useReducedMotion();
-  const reviewQuery = useQuery({
+  const queryClient = useQueryClient();
+  const [period, setPeriod] = useState('daily');
+  const [dailyDraft, setDailyDraft] = useState(EMPTY_DAILY);
+  const [weeklyDraft, setWeeklyDraft] = useState(EMPTY_WEEKLY);
+  const [savedPeriod, setSavedPeriod] = useState(null);
+
+  const dailyQuery = useQuery({
     queryKey: ['reviews', 'daily'],
     queryFn: ({ signal }) => reviewsApi.getDaily({}, { signal }),
   });
+  const weeklyQuery = useQuery({
+    queryKey: ['reviews', 'weekly'],
+    queryFn: ({ signal }) => reviewsApi.getWeekly({}, { signal }),
+  });
 
-  if (reviewQuery.isPending) {
-    return <div className="flex min-h-[50vh] items-center justify-center"><div className="h-8 w-8 animate-spin rounded-full border-2 border-[var(--color-accent)] border-t-transparent" /></div>;
+  useEffect(() => {
+    if (dailyQuery.data) setDailyDraft(toDailyDraft(dailyQuery.data));
+  }, [dailyQuery.data]);
+  useEffect(() => {
+    if (weeklyQuery.data) setWeeklyDraft(toWeeklyDraft(weeklyQuery.data));
+  }, [weeklyQuery.data]);
+
+  const dailyMutation = useMutation({
+    mutationFn: (draft) => dailyQuery.data?._id
+      ? reviewsApi.updateDaily(dailyQuery.data._id, draft)
+      : reviewsApi.createDaily(draft),
+    onSuccess: async () => {
+      setSavedPeriod('daily');
+      await queryClient.invalidateQueries({ queryKey: ['reviews', 'daily'] });
+    },
+  });
+  const weeklyMutation = useMutation({
+    mutationFn: (draft) => weeklyQuery.data?._id
+      ? reviewsApi.updateWeekly(weeklyQuery.data._id, draft)
+      : reviewsApi.createWeekly(draft),
+    onSuccess: async () => {
+      setSavedPeriod('weekly');
+      await queryClient.invalidateQueries({ queryKey: ['reviews', 'weekly'] });
+    },
+  });
+
+  const isDaily = period === 'daily';
+  const currentQuery = isDaily ? dailyQuery : weeklyQuery;
+  const currentMutation = isDaily ? dailyMutation : weeklyMutation;
+  const currentDraft = isDaily ? dailyDraft : weeklyDraft;
+  const updateDraft = isDaily ? setDailyDraft : setWeeklyDraft;
+  const fields = isDaily
+    ? [
+        { name: 'win', label: 'What went well today?' },
+        { name: 'lesson', label: 'What did you learn?' },
+        { name: 'tomorrowFocus', label: "What's tomorrow's focus?" },
+      ]
+    : [
+        { name: 'summary', label: 'How was your week?' },
+        { name: 'reflection', label: 'What are you taking away from it?' },
+        { name: 'nextWeekFocus', label: 'What will you focus on next week?' },
+      ];
+  const canSave = isDaily
+    ? Boolean(dailyDraft.mood || dailyDraft.win.trim() || dailyDraft.lesson.trim() || dailyDraft.tomorrowFocus.trim())
+    : Boolean(weeklyDraft.summary.trim() || weeklyDraft.reflection.trim() || weeklyDraft.nextWeekFocus.trim());
+
+  const handleSubmit = (event) => {
+    event.preventDefault();
+    setSavedPeriod(null);
+    if (isDaily) {
+      dailyMutation.mutate({
+        ...dailyDraft,
+        mood: dailyDraft.mood ? Number(dailyDraft.mood) : undefined,
+      });
+    } else {
+      weeklyMutation.mutate(weeklyDraft);
+    }
+  };
+
+  if (currentQuery.isPending) {
+    return (
+      <div className="flex min-h-[50vh] items-center justify-center">
+        <div className="h-8 w-8 animate-spin rounded-full border-2 border-[var(--color-accent)] border-t-transparent motion-reduce:animate-none" />
+      </div>
+    );
   }
 
-  const daily = reviewQuery.data;
   return (
-    <div className="space-y-6">
+    <div className="mx-auto max-w-3xl space-y-6">
       <header>
-        <h1 className="text-2xl font-semibold text-[var(--color-text)]">Daily Review</h1>
-        <p className="mt-1 text-sm text-[var(--color-muted)]">Review your day and prepare for tomorrow</p>
+        <h1 className="text-2xl font-semibold text-[var(--color-text)]">Reviews</h1>
+        <p className="mt-1 text-sm text-[var(--color-muted)]">Reflect on your progress and choose what comes next.</p>
       </header>
 
-      {reviewQuery.error && (
+      <div role="tablist" aria-label="Review period" className="flex gap-1 border-b border-[var(--color-line)]">
+        {[
+          ['daily', 'Daily'],
+          ['weekly', 'Weekly'],
+        ].map(([value, label]) => (
+          <button
+            key={value}
+            id={`review-tab-${value}`}
+            type="button"
+            role="tab"
+            aria-selected={period === value}
+            aria-controls={`review-panel-${value}`}
+            onClick={() => {
+              setPeriod(value);
+              setSavedPeriod(null);
+            }}
+            className={`rounded-t-[var(--radius-control)] border-b-2 px-4 py-2 text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--color-accent)] ${
+              period === value
+                ? 'border-[var(--color-text)] text-[var(--color-text)]'
+                : 'border-transparent text-[var(--color-muted)] hover:bg-[var(--color-hover)]'
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {currentQuery.error && (
         <p role="alert" className="text-sm text-[var(--color-danger)]">
-          {getApiErrorMessage(reviewQuery.error, "Could not load today's review.")}{' '}
-          <button type="button" className="underline" onClick={() => reviewQuery.refetch()}>Retry</button>
+          {getApiErrorMessage(currentQuery.error, `Could not load the ${period} review.`)}{' '}
+          <button type="button" className="underline" onClick={() => currentQuery.refetch()}>Retry</button>
         </p>
       )}
 
-      {!daily ? (
-        <div className="rounded-[var(--radius-control)] border border-dashed border-[var(--color-line)] px-4 py-10 text-center">
-          <p className="text-sm text-[var(--color-muted)]">No review has been created yet.</p>
-          <Button type="button" variant="secondary" size="sm" className="mt-3" onClick={() => reviewQuery.refetch()}>
-            Refresh
-          </Button>
-        </div>
-      ) : (
-        <>
-          <article className="space-y-4 rounded-[var(--radius-popover)] border border-[var(--color-line)] p-4 sm:hidden">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-sm font-semibold text-[var(--color-text)]">
-                {daily.date ? new Date(daily.date).toLocaleDateString() : 'Daily review'}
-              </h2>
-              <span className="rounded-full bg-[var(--color-surface-2)] px-2.5 py-1 text-xs text-[var(--color-muted)]">
-                Mood {daily.mood ? `${daily.mood}/5` : '—'}
-              </span>
-            </div>
-            <dl className="space-y-3">
-              {[
-                ['Win', daily.win],
-                ['Lesson', daily.lesson],
-                ["Tomorrow's focus", daily.tomorrowFocus],
-              ].map(([label, value]) => (
-                <div key={label} className="border-t border-[var(--color-line)] pt-3">
-                  <dt className="text-xs font-medium text-[var(--color-muted)]">{label}</dt>
-                  <dd className="mt-1 whitespace-pre-wrap break-words text-sm text-[var(--color-text)]">{value || '—'}</dd>
-                </div>
-              ))}
-            </dl>
-          </article>
-          <div className="hidden sm:block">
-            <NotionTable tableClassName="min-w-[680px]">
-              <TableHeader columns={[
-                { id: 'date', label: 'Date' },
-                { id: 'mood', label: 'Mood' },
-                { id: 'win', label: 'Win', className: 'min-w-[180px]' },
-                { id: 'lesson', label: 'Lesson', className: 'min-w-[180px]' },
-                { id: 'focus', label: "Tomorrow's focus", className: 'min-w-[180px]' },
-              ]} />
-              <tbody>
-                <motion.tr
-                  initial={{ opacity: 0, y: reducedMotion ? 0 : 4 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: reducedMotion ? 0 : 0.16 }}
-                  className="h-[46px] border-b border-[var(--color-line)] hover:bg-[var(--color-hover)]"
-                >
-                  <td className="whitespace-nowrap px-3 py-2 text-sm text-[var(--color-muted)]">
-                    {daily.date ? new Date(daily.date).toLocaleDateString() : '—'}
-                  </td>
-                  <td className="px-3 py-2 text-sm text-[var(--color-text)]">{daily.mood ? `${daily.mood}/5` : '—'}</td>
-                  <td className="max-w-[220px] px-3 py-2 text-sm text-[var(--color-text)]"><span className="block truncate">{daily.win || '—'}</span></td>
-                  <td className="max-w-[220px] px-3 py-2 text-sm text-[var(--color-text)]"><span className="block truncate">{daily.lesson || '—'}</span></td>
-                  <td className="max-w-[220px] px-3 py-2 text-sm text-[var(--color-text)]"><span className="block truncate">{daily.tomorrowFocus || '—'}</span></td>
-                </motion.tr>
-              </tbody>
-              <CountFooter count={1} columnCount={5} />
-            </NotionTable>
+      <section
+        id={`review-panel-${period}`}
+        role="tabpanel"
+        aria-labelledby={`review-tab-${period}`}
+        className="rounded-[var(--radius-popover)] border border-[var(--color-line)] bg-[var(--color-surface)] p-4 sm:p-6"
+      >
+        <form onSubmit={handleSubmit} className="space-y-5">
+          {isDaily && (
+            <label className="block max-w-xs space-y-1.5">
+              <span className="text-sm font-medium text-[var(--color-text)]">How did today feel?</span>
+              <select
+                value={dailyDraft.mood}
+                onChange={(event) => setDailyDraft((draft) => ({ ...draft, mood: event.target.value }))}
+                className="w-full rounded-[var(--radius-control)] border border-[var(--color-line)] bg-[var(--color-surface)] px-3 py-2 text-sm text-[var(--color-text)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--color-accent)]"
+              >
+                <option value="">Choose a mood (optional)</option>
+                {[1, 2, 3, 4, 5].map((mood) => <option key={mood} value={mood}>{mood} / 5</option>)}
+              </select>
+            </label>
+          )}
+
+          {fields.map((field) => (
+            <ReviewTextarea
+              key={field.name}
+              label={field.label}
+              value={currentDraft[field.name]}
+              onChange={(event) => updateDraft((draft) => ({ ...draft, [field.name]: event.target.value }))}
+            />
+          ))}
+
+          {currentMutation.error && (
+            <p role="alert" className="text-sm text-[var(--color-danger)]">
+              {getApiErrorMessage(currentMutation.error, `Could not save the ${period} review.`)}
+            </p>
+          )}
+          {savedPeriod === period && (
+            <p role="status" className="text-sm text-[var(--color-success)]">Review saved.</p>
+          )}
+
+          <div className="flex flex-wrap items-center gap-3">
+            <ProgressButton type="submit" pending={currentMutation.isPending} disabled={!canSave}>
+              {currentQuery.data ? 'Save changes' : 'Save review'}
+            </ProgressButton>
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => updateDraft(isDaily ? toDailyDraft(dailyQuery.data) : toWeeklyDraft(weeklyQuery.data))}
+            >
+              Reset
+            </Button>
           </div>
-        </>
-      )}
+        </form>
+      </section>
     </div>
   );
 }
