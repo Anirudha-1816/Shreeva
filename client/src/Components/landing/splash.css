@@ -40,18 +40,18 @@
 }
 
 .s-scene {
-  position: relative;
-  display: grid;
-  justify-items: center;
-  padding: 2rem 1.25rem;
-  text-align: center;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
 }
 
 .s-visual {
-  position: relative;
-  width: min(86vw, 25rem);
-  height: clamp(11rem, 43vw, 15rem);
-  margin-bottom: 1.65rem;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
 }
 
 .s-object {
@@ -69,26 +69,96 @@
 
 .s-dumbbell {
   z-index: 1;
-  top: 1.6rem;
-  left: 0;
-  width: clamp(11.5rem, 54vw, 16rem);
+  top: 40%;
+  left: 6%;
+  width: clamp(12rem, 27vw, 21rem);
   transform: rotate(-18deg);
-  animation: s-dumbbell-in 1.25s cubic-bezier(.2, .8, .2, 1) .12s both;
+  animation: s-dumbbell-in 2.1s cubic-bezier(.2, .8, .2, 1) .08s both;
 }
 
 .s-note {
   z-index: 2;
-  top: -.35rem;
-  right: 1%;
-  width: clamp(7.5rem, 34vw, 10rem);
+  top: 17%;
+  right: 10%;
+  width: clamp(8rem, 14vw, 11rem);
   transform: rotate(8deg);
-  animation: s-note-in 1.1s cubic-bezier(.2, .8, .2, 1) .3s both;
+  animation: s-note-in 1.9s cubic-bezier(.2, .8, .2, 1) .18s both;
+}
+
+.s-coin {
+  z-index: 2;
+  top: 20%;
+  left: 24%;
+  width: clamp(3.2rem, 13vw, 4.25rem);
+  animation: s-coin-in 1.8s cubic-bezier(.2, .8, .2, 1) .28s both;
+}
+
+.s-trophy {
+  z-index: 2;
+  top: 46%;
+  left: 57%;
+  width: clamp(3.2rem, 11vw, 4rem);
+  animation: s-trophy-in 1.8s cubic-bezier(.2, .8, .2, 1) .36s both;
+}
+
+.s-sprout {
+  z-index: 2;
+  bottom: 12%;
+  left: 17%;
+  width: clamp(3.25rem, 13vw, 4.5rem);
+  animation: s-sprout-in 1.95s cubic-bezier(.2, .8, .2, 1) .38s both;
+}
+
+.s-water {
+  z-index: 2;
+  right: 32%;
+  bottom: 12%;
+  width: clamp(2.8rem, 11vw, 3.75rem);
+  animation: s-water-in 1.9s cubic-bezier(.2, .8, .2, 1) .52s both;
+}
+
+.s-target {
+  z-index: 2;
+  right: 9%;
+  top: 53%;
+  width: clamp(3.2rem, 11vw, 4rem);
+  animation: s-target-in 1.9s cubic-bezier(.2, .8, .2, 1) .64s both;
+}
+
+.s-calendar {
+  z-index: 2;
+  top: 68%;
+  left: 39%;
+  width: clamp(5rem, 10vw, 7.5rem);
+  animation: s-calendar-in 1.9s cubic-bezier(.2, .8, .2, 1) .46s both;
+}
+
+.s-book {
+  z-index: 2;
+  top: 58%;
+  right: 21%;
+  width: clamp(6rem, 12vw, 8rem);
+  animation: s-book-in 2s cubic-bezier(.2, .8, .2, 1) .58s both;
+}
+
+.s-apple {
+  z-index: 2;
+  bottom: 8%;
+  left: 55%;
+  width: clamp(3.5rem, 9vw, 4.75rem);
+  animation: s-apple-in 1.8s cubic-bezier(.2, .8, .2, 1) .7s both;
+}
+
+.s-coin svg,
+.s-sprout svg,
+.s-water svg {
+  animation: s-object-float 4s ease-in-out 1.8s infinite;
 }
 
 .s-center-mark {
   position: absolute;
   z-index: 3;
-  bottom: -.55rem;
+  top: 58%;
   left: 50%;
   display: grid;
   width: 3.75rem;
@@ -119,41 +189,37 @@
 }
 
 .s-wordmark {
+  position: absolute;
+  z-index: 4;
+  top: 5.75rem;
+  left: 50%;
   margin: 0;
-  font-size: clamp(2.75rem, 11vw, 4rem);
+  transform: translateX(-50%);
+  font-size: clamp(3rem, 9vw, 4.5rem);
   font-weight: 800;
   letter-spacing: -.075em;
   line-height: 1;
-  text-shadow: 0 6px 36px #08051070;
+  text-shadow: 0 2px 10px #120b22, 0 6px 36px #08051070;
   animation: s-wordmark-in .72s cubic-bezier(.22, 1, .36, 1) .86s both;
 }
 
 .s-tagline {
-  margin: .85rem 0 0;
+  position: absolute;
+  z-index: 4;
+  top: max(1.75rem, env(safe-area-inset-top));
+  left: 50%;
+  width: min(90vw, 38rem);
+  margin: 0;
   color: #fff7eebd;
-  font-size: .9rem;
+  font-size: clamp(1.25rem, 4.5vw, 2rem);
+  font-weight: 700;
+  line-height: 1.2;
   letter-spacing: .015em;
-  animation: s-tagline-in .65s ease-out 1.02s both;
-}
-
-.s-progress {
-  width: 8.5rem;
-  height: 2px;
-  margin-top: 1.8rem;
-  overflow: hidden;
-  border-radius: 2px;
-  background: #fff7ee25;
-}
-
-.s-progress i {
-  display: block;
-  width: 100%;
-  height: 100%;
-  border-radius: inherit;
-  background: linear-gradient(90deg, #ff8652, #ffc857);
-  transform: scaleX(0);
-  transform-origin: left;
-  animation: s-progress 1.25s cubic-bezier(.4, 0, .2, 1) 1.28s forwards;
+  text-align: center;
+  text-wrap: balance;
+  text-shadow: 0 2px 10px #120b22, 0 6px 36px #08051070;
+  transform: translateX(-50%);
+  animation: s-tagline-in .95s cubic-bezier(.22, 1, .36, 1) .18s both;
 }
 
 @keyframes s-halo-in {
@@ -163,13 +229,16 @@
 @keyframes s-dumbbell-in {
   0% {
     opacity: 0;
-    transform: translate(-45vw, 9vh) rotate(-48deg) scale(2.25);
+    transform: translate(-100vw, 28vh) rotate(-65deg) scale(1.7);
     filter: blur(9px) drop-shadow(0 1.4rem 1.8rem #08051070);
   }
-  70% {
+  68% {
     opacity: 1;
-    transform: translate(5px, -3px) rotate(-15deg) scale(1.04);
+    transform: translate(12px, -10px) rotate(-7deg) scale(1.08);
     filter: blur(0) drop-shadow(0 1.4rem 1.8rem #08051070);
+  }
+  84% {
+    transform: translate(-4px, 4px) rotate(-23deg) scale(.98);
   }
   to {
     opacity: 1;
@@ -179,16 +248,197 @@
 }
 
 @keyframes s-note-in {
-  from {
+  0% {
     opacity: 0;
-    transform: translate(42vw, -10vh) rotate(24deg) scale(.48);
+    transform: translate(105vw, -28vh) rotate(42deg) scale(.42);
     filter: blur(7px) drop-shadow(0 1.4rem 1.8rem #08051070);
   }
-  to {
+  68% {
+    opacity: 1;
+    transform: translate(-10px, 8px) rotate(-1deg) scale(1.06);
+    filter: blur(0) drop-shadow(0 1.4rem 1.8rem #08051070);
+  }
+  84% {
+    transform: translate(4px, -3px) rotate(14deg) scale(.98);
+  }
+  100% {
     opacity: 1;
     transform: rotate(8deg) scale(1);
     filter: drop-shadow(0 1.4rem 1.8rem #08051070);
   }
+}
+
+@keyframes s-coin-in {
+  0% {
+    opacity: 0;
+    transform: translate(-90vw, -32vh) rotate(-220deg) scale(.35);
+    filter: blur(7px) drop-shadow(0 1.4rem 1.8rem #08051070);
+  }
+  68% {
+    opacity: 1;
+    transform: translate(8px, 6px) rotate(28deg) scale(1.12);
+    filter: blur(0) drop-shadow(0 1.4rem 1.8rem #08051070);
+  }
+  84% {
+    transform: translate(-3px, -2px) rotate(4deg) scale(.97);
+  }
+  100% {
+    opacity: 1;
+    transform: rotate(12deg) scale(1);
+    filter: drop-shadow(0 1.4rem 1.8rem #08051070);
+  }
+}
+
+@keyframes s-trophy-in {
+  0% {
+    opacity: 0;
+    transform: translate(-75vw, -35vh) rotate(-150deg) scale(.35);
+    filter: blur(7px) drop-shadow(0 1.4rem 1.8rem #08051070);
+  }
+  68% {
+    opacity: 1;
+    transform: translate(7px, 5px) rotate(14deg) scale(1.1);
+    filter: blur(0) drop-shadow(0 1.4rem 1.8rem #08051070);
+  }
+  84% {
+    transform: translate(-3px, -2px) rotate(-7deg) scale(.98);
+  }
+  100% {
+    opacity: 1;
+    transform: rotate(5deg) scale(1);
+    filter: drop-shadow(0 1.4rem 1.8rem #08051070);
+  }
+}
+
+@keyframes s-sprout-in {
+  0% {
+    opacity: 0;
+    transform: translate(-85vw, 42vh) rotate(-75deg) scale(.4);
+    filter: blur(7px) drop-shadow(0 1.4rem 1.8rem #08051070);
+  }
+  68% {
+    opacity: 1;
+    transform: translate(8px, -7px) rotate(5deg) scale(1.1);
+    filter: blur(0) drop-shadow(0 1.4rem 1.8rem #08051070);
+  }
+  84% {
+    transform: translate(-3px, 2px) rotate(-15deg) scale(.98);
+  }
+  100% {
+    opacity: 1;
+    transform: rotate(-8deg) scale(1);
+    filter: drop-shadow(0 1.4rem 1.8rem #08051070);
+  }
+}
+
+@keyframes s-water-in {
+  0% {
+    opacity: 0;
+    transform: translate(95vw, 45vh) rotate(100deg) scale(.35);
+    filter: blur(7px) drop-shadow(0 1.4rem 1.8rem #08051070);
+  }
+  68% {
+    opacity: 1;
+    transform: translate(-7px, -8px) rotate(-9deg) scale(1.1);
+    filter: blur(0) drop-shadow(0 1.4rem 1.8rem #08051070);
+  }
+  84% {
+    transform: translate(3px, 3px) rotate(12deg) scale(.98);
+  }
+  100% {
+    opacity: 1;
+    transform: rotate(5deg) scale(1);
+    filter: drop-shadow(0 1.4rem 1.8rem #08051070);
+  }
+}
+
+@keyframes s-target-in {
+  0% {
+    opacity: 0;
+    transform: translate(80vw, 45vh) rotate(100deg) scale(.35);
+    filter: blur(7px) drop-shadow(0 1.4rem 1.8rem #08051070);
+  }
+  68% {
+    opacity: 1;
+    transform: translate(-7px, -7px) rotate(-12deg) scale(1.1);
+    filter: blur(0) drop-shadow(0 1.4rem 1.8rem #08051070);
+  }
+  84% {
+    transform: translate(3px, 3px) rotate(9deg) scale(.98);
+  }
+  100% {
+    opacity: 1;
+    transform: rotate(-4deg) scale(1);
+    filter: drop-shadow(0 1.4rem 1.8rem #08051070);
+  }
+}
+
+@keyframes s-calendar-in {
+  0% {
+    opacity: 0;
+    transform: translate(-80vw, 40vh) rotate(-35deg) scale(.4);
+    filter: blur(7px) drop-shadow(0 1.4rem 1.8rem #08051070);
+  }
+  70% {
+    opacity: 1;
+    transform: translate(8px, -7px) rotate(5deg) scale(1.08);
+    filter: blur(0) drop-shadow(0 1.4rem 1.8rem #08051070);
+  }
+  85% {
+    transform: translate(-3px, 2px) rotate(-6deg) scale(.98);
+  }
+  100% {
+    opacity: 1;
+    transform: rotate(0) scale(1);
+    filter: drop-shadow(0 1.4rem 1.8rem #08051070);
+  }
+}
+
+@keyframes s-book-in {
+  0% {
+    opacity: 0;
+    transform: translate(85vw, 25vh) rotate(35deg) scale(.4);
+    filter: blur(7px) drop-shadow(0 1.4rem 1.8rem #08051070);
+  }
+  70% {
+    opacity: 1;
+    transform: translate(-8px, -6px) rotate(-5deg) scale(1.08);
+    filter: blur(0) drop-shadow(0 1.4rem 1.8rem #08051070);
+  }
+  85% {
+    transform: translate(3px, 2px) rotate(6deg) scale(.98);
+  }
+  100% {
+    opacity: 1;
+    transform: rotate(0) scale(1);
+    filter: drop-shadow(0 1.4rem 1.8rem #08051070);
+  }
+}
+
+@keyframes s-apple-in {
+  0% {
+    opacity: 0;
+    transform: translate(-60vw, -40vh) rotate(-65deg) scale(.35);
+    filter: blur(7px) drop-shadow(0 1.4rem 1.8rem #08051070);
+  }
+  70% {
+    opacity: 1;
+    transform: translate(7px, 8px) rotate(12deg) scale(1.1);
+    filter: blur(0) drop-shadow(0 1.4rem 1.8rem #08051070);
+  }
+  85% {
+    transform: translate(-3px, -3px) rotate(-8deg) scale(.98);
+  }
+  100% {
+    opacity: 1;
+    transform: rotate(4deg) scale(1);
+    filter: drop-shadow(0 1.4rem 1.8rem #08051070);
+  }
+}
+
+@keyframes s-object-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-5px); }
 }
 
 @keyframes s-mark-in {
@@ -201,22 +451,126 @@
 }
 
 @keyframes s-wordmark-in {
-  from { opacity: 0; transform: translateY(14px); }
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 18px) scale(.82);
+    filter: blur(7px);
+  }
+  68% {
+    opacity: 1;
+    transform: translate(-50%, -3px) scale(1.05);
+    filter: blur(0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+    filter: blur(0);
+  }
 }
 
 @keyframes s-tagline-in {
-  from { opacity: 0; transform: translateY(6px); }
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -22px) scale(.82);
+    filter: blur(7px);
+    letter-spacing: .14em;
+  }
+  68% {
+    opacity: 1;
+    transform: translate(-50%, 2px) scale(1.04);
+    filter: blur(0);
+    letter-spacing: .01em;
+  }
+  100% {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+    filter: blur(0);
+    letter-spacing: .015em;
+  }
 }
 
-@keyframes s-progress {
-  to { transform: scaleX(1); }
+@media (max-width: 700px) {
+  .s-tagline {
+    top: max(1.25rem, env(safe-area-inset-top));
+    width: 92vw;
+    font-size: clamp(1.15rem, 4.2vw, 1.4rem);
+  }
+
+  .s-wordmark {
+    top: 6rem;
+    font-size: clamp(2.75rem, 12vw, 3.5rem);
+  }
+
+  .s-dumbbell {
+    top: 42%;
+    left: 5%;
+    width: clamp(10rem, 50vw, 13rem);
+  }
+
+  .s-note {
+    top: 19%;
+    right: 5%;
+    width: clamp(7rem, 31vw, 8.5rem);
+  }
+
+  .s-coin {
+    top: 28%;
+    left: 12%;
+    width: 3.25rem;
+  }
+
+  .s-trophy {
+    top: 40%;
+    left: 63%;
+    width: 3.4rem;
+  }
+
+  .s-sprout {
+    bottom: 9%;
+    left: 8%;
+    width: 3.75rem;
+  }
+
+  .s-water {
+    right: 35%;
+    bottom: 15%;
+    width: 3rem;
+  }
+
+  .s-target {
+    top: 47%;
+    right: 6%;
+    width: 3.5rem;
+  }
+
+  .s-calendar {
+    top: 59%;
+    right: 7%;
+    left: auto;
+    width: 4.8rem;
+  }
+
+  .s-book {
+    top: 58%;
+    right: auto;
+    left: 11%;
+    width: 4.7rem;
+  }
+
+  .s-apple {
+    bottom: 7%;
+    left: 73%;
+    width: 3.5rem;
+  }
+
+  .s-center-mark {
+    top: 53%;
+    width: 3.25rem;
+    height: 3.25rem;
+  }
 }
 
 @media (max-width: 360px) {
-  .s-visual {
-    width: 90vw;
-  }
-
   .s-dumbbell {
     width: 54vw;
   }
@@ -224,15 +578,30 @@
   .s-note {
     width: 33vw;
   }
+
+  .s-calendar {
+    right: 6%;
+    width: 4.5rem;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .splash,
-  .splash * {
-    animation: none !important;
+  .splash .s-object {
+    animation-duration: 2.1s !important;
+    animation-iteration-count: 1 !important;
   }
 
-  .s-progress i {
-    transform: scaleX(1);
+  .splash .s-tagline {
+    animation-duration: .95s !important;
+    animation-iteration-count: 1 !important;
+  }
+
+  .splash .s-wordmark {
+    animation-duration: .72s !important;
+    animation-iteration-count: 1 !important;
+  }
+
+  .splash .s-object svg {
+    animation: none !important;
   }
 }
