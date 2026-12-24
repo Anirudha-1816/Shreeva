@@ -35,6 +35,19 @@ export const updateGoal = async (userId, goalId, data) => {
   return goal;
 };
 
+export const addMilestone = async (userId, goalId, data) => {
+  const goal = await Goal.findOne({ userId, _id: goalId });
+  if (!goal) throw new ApiError(404, 'Goal not found');
+
+  goal.milestones.push(data);
+  await goal.save();
+
+  return {
+    goal,
+    milestone: goal.milestones[goal.milestones.length - 1],
+  };
+};
+
 const validateTaskOwnership = async (userId, taskIds = []) => {
   const uniqueTaskIds = [...new Set(taskIds.map((id) => id.toString()))];
   if (uniqueTaskIds.length === 0) return;

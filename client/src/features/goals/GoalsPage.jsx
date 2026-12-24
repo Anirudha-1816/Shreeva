@@ -60,6 +60,7 @@ export default function GoalsPage() {
   const [draft, setDraft] = useState(() => createDraft());
   const [errorMessage, setErrorMessage] = useState('');
   const [goalToDelete, setGoalToDelete] = useState(null);
+  const [milestoneDraft, setMilestoneDraft] = useState({ title: '', targetDate: '' });
 
   const goalsQuery = useQuery({
     queryKey: ['goals'],
@@ -73,6 +74,26 @@ export default function GoalsPage() {
   const updateMutation = useMutation({
     mutationFn: ({ id, data }) => goalsApi.update(id, data),
     onSuccess: invalidate,
+  });
+  const addMilestoneMutation = useMutation({
+    mutationFn: ({ id, data }) => goalsApi.addMilestone(id, data),
+    onSuccess: async ({ goal }) => {
+      setSelectedGoal(goal);
+      setMilestoneDraft({ title: '', targetDate: '' });
+      await invalidate();
+    },
+  });
+  const completeMilestoneMutation = useMutation({
+    mutationFn: ({ id, milestoneId }) => goalsApi.completeMilestone(id, milestoneId),
+    onSuccess: async ({ goal }) => {
+      setSelectedGoal(goal);
+      setDraft((current) => ({
+        ...current,
+        progress: goal.progress ?? current.progress,
+        status: goal.status ?? current.status,
+      }));
+      await invalidate();
+    },
   });
   const deleteMutation = useMutation({
     mutationFn: goalsApi.delete,
@@ -351,6 +372,96 @@ export default function GoalsPage() {
           </PropertyList>
           {errorMessage && <p role="alert" className="text-sm text-[var(--color-danger)]">{errorMessage}</p>}
         </form>
+            {selectedGoal && (
+              <section aria-labelledby="goal-milestones-title" className="mt-6 space-y-4 border-t border-[var(--color-line)] pt-5">
+                <div>
+                  <h3 id="goal-milestones-title" className="text-sm font-semibold text-[var(--color-text)]">Milestones</h3>
+                  <p className="mt-1 text-xs text-[var(--color-muted)]">Add steps and mark them complete as you progress.</p>
+                </div>
+                {(selectedGoal.milestones || []).length === 0 ? (
+                  <p className="text-sm text-[var(--color-muted)]">No milestones yet.</p>
+                ) : (
+                  <ul className="space-y-2">
+                    {selectedGoal.milestones.map((milestone) => (
+                      <li key={milestone._id} className="flex items-start gap-3 rounded-[var(--radius-control)] border border-[var(--color-line)] p-3">
+                        <input
+                          type="checkbox"
+                          checked={Boolean(milestone.isCompleted)}
+                          disabled={milestone.isCompleted || completeMilestoneMutation.isPending}
+                          onChange={() => completeMilestoneMutation.mutate({
+                            id: selectedGoal._id,
+                            milestoneId: milestone._id,
+                          })}
+                          aria-label={`Complete milestone: ${milestone.title}`}
+                          className="mt-1 accent-[var(--color-accent)]"
+                        />
+                        <div className="min-w-0 flex-1">
+                          <p className={`break-words text-sm ${milestone.isCompleted ? 'text-[var(--color-muted)] line-through' : 'text-[var(--color-text)]'}`}>
+                            {milestone.title}
+                          </p>
+                          {milestone.targetDate && (
+                            <p className="mt-1 text-xs text-[var(--color-muted)]">
+                              Target {dateForInput(milestone.targetDate)}
+                            </p>
+                          )}
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <form
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    addMilestoneMutation.mutate({
+                      id: selectedGoal._id,
+                      data: {
+                        title: milestoneDraft.title.trim(),
+                        ...(milestoneDraft.targetDate ? { targetDate: milestoneDraft.targetDate } : {}),
+                      },
+                    });
+                  }}
+                  className="space-y-3"
+                >
+                  <label className="block space-y-1">
+                    <span className="text-xs font-medium text-[var(--color-muted)]">New milestone</span>
+                    <input
+                      value={milestoneDraft.title}
+                      onChange={(event) => setMilestoneDraft((current) => ({ ...current, title: event.target.value }))}
+                      placeholder="For example, finish the first chapter"
+                      className={inputClassName}
+                      required
+                    />
+                  </label>
+                  <label className="block space-y-1">
+                    <span className="text-xs font-medium text-[var(--color-muted)]">Target date (optional)</span>
+                    <input
+                      type="date"
+                      value={milestoneDraft.targetDate}
+                      onChange={(event) => setMilestoneDraft((current) => ({ ...current, targetDate: event.target.value }))}
+                      className={inputClassName}
+                    />
+                  </label>
+                  {addMilestoneMutation.error && (
+                    <p role="alert" className="text-sm text-[var(--color-danger)]">
+                      {getApiErrorMessage(addMilestoneMutation.error, 'Could not add this milestone.')}
+                    </p>
+                  )}
+                  {completeMilestoneMutation.error && (
+                    <p role="alert" className="text-sm text-[var(--color-danger)]">
+                      {getApiErrorMessage(completeMilestoneMutation.error, 'Could not complete this milestone.')}
+                    </p>
+                  )}
+                  <ProgressButton
+                    type="submit"
+                    size="sm"
+                    pending={addMilestoneMutation.isPending}
+                    disabled={!milestoneDraft.title.trim()}
+                  >
+                    Add milestone
+                  </ProgressButton>
+                </form>
+              </section>
+            )}
       </DetailPanel>
 
       <ConfirmModal

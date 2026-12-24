@@ -26,3 +26,5 @@ export const updateGoalSchema = z.object({
   category: goalFields.category.optional(),
   type: goalFields.type.optional(),
 });
+
+export const createMilestoneSchema = milestoneSchema;

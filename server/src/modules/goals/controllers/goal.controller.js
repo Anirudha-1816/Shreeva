@@ -24,6 +24,12 @@ export const updateGoal = asyncHandler(async (req, res) => {
   res.json({ success: true, data: goal });
 });
 
+export const addMilestone = asyncHandler(async (req, res) => {
+  const { id } = req.params;
+  const result = await goalService.addMilestone(req.user._id, id, req.body);
+  res.status(201).json({ success: true, data: result });
+});
+
 export const completeMilestone = asyncHandler(async (req, res) => {
   const { id, milestoneId } = req.params;
   const result = await goalService.completeMilestone(req.user._id, id, milestoneId);
