@@ -53,12 +53,20 @@ export const recordXp = async (userId, action, amount, referenceId) => {
   }
 
   // Create XP event
-  await XpEvent.create({
-    userId,
-    action,
-    amount: amountToAward,
-    referenceId,
-  });
+  try {
+    await XpEvent.create({
+      userId,
+      action,
+      amount: amountToAward,
+      referenceId,
+    });
+  } catch (error) {
+    if (error?.code !== 11000) throw error;
+
+    const duplicate = await XpEvent.findOne({ userId, referenceId });
+    if (!duplicate) throw error;
+    return { xpAdded: 0, totalXpToday: await todaysXp(userId), alreadyRecorded: true };
+  }
 
   // Update user XP total and level
   const userXp = await UserXp.findOneAndUpdate(
