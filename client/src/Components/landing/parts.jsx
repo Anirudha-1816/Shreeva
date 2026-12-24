@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import { motion } from "framer-motion";
 import { useNavigate } from "react-router";
 
@@ -50,6 +50,7 @@ export function SunGlow() {
 }
 
 export function Quests() {
+  const questTitleId = useId();
   const [done, setDone] = useState([]);
   const total = QUESTS.reduce((sum, q) => sum + q.xp, 0);
   const xp = QUESTS.reduce((sum, q) => (done.includes(q.id) ? sum + q.xp : sum), 0);
@@ -59,8 +60,8 @@ export function Quests() {
   }
 
   return (
-    <section aria-labelledby="quest-title" className="rounded-3xl bg-[#7a2a55]/50 p-5">
-      <h2 id="quest-title" className="text-lg font-bold">Try a demo day</h2>
+    <section aria-labelledby={questTitleId} className="rounded-3xl bg-[#7a2a55]/50 p-5">
+      <h2 id={questTitleId} className="text-lg font-bold">Try a demo day</h2>
       <p aria-live="polite" className="mt-1 text-sm">
         {xp === total ? "All done. Level up!" : `${xp} of ${total} XP`}
       </p>
