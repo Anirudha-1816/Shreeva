@@ -24,6 +24,10 @@ export const authApi = {
 // ==================== DASHBOARD ====================
 export const dashboardApi = {
   getSummary: (config = {}) => apiRequest(api.get('/dashboard', config)),
+  getAnalytics: (range = '30d', config = {}) => apiRequest(api.get('/dashboard/analytics', {
+    ...config,
+    params: { ...config.params, range },
+  })),
 };
 
 // ==================== TASKS ====================

@@ -16,13 +16,16 @@ Shreeva is under active development. Feature code and passing unit tests do not 
 - **PWA:** Workbox app-shell support, user-controlled service-worker updates, and an installation action with browser instructions when the native prompt is unavailable.
 - **Push reminders (under development):** Authenticated subscription management, VAPID support, push handling in the existing worker, and a 12:30 PM Asia/Kolkata scheduler are implemented. Production VAPID configuration and live end-to-end delivery still need to be verified.
 - **Body metrics:** Unit-aware tracking, progress views, editable measurements, and optional private photos through authenticated endpoints.
-- **Startup and public landing:** The animated Shreeva splash runs before app initialization; `/` then shows the responsive mobile/desktop public landing page.
+- **Dashboard analytics:** Protected range-filtered aggregations back the responsive dashboard summary and Recharts visualizations for tasks, quests, XP, finance, habits, fitness metrics, journal mood counts, and notes. Charts are lazy-loaded, timezone-aware, and omit disabled modules.
+- **Dashboard premium UI:** The dashboard now groups analytics into Today, finance, fitness, habits, tasks/quests, XP, and reflection sections. It has a stronger XP/level focal area, contextual empty states with icons/actions, improved chart cards and section spacing, and responsive mobile/tablet/desktop layouts. Implausible stored weight entries are identified for review in the Fitness page instead of changing or deleting the existing record.
+- **Startup:** The animated Shreeva splash runs before app initialization. `/` redirects authenticated users to the dashboard and unauthenticated users to login; no public marketing landing route remains.
 
 ## Known incomplete or unverified work
 
 - Weekly challenges are selected and returned, but are not persisted and do not have a completion workflow.
 - Task recurrence is stored without task generation. Recurring finance has no complete route-backed create/manage/scheduling workflow; the existing processor is unmounted and references a nonexistent schema path.
 - Day boundaries still differ across modules (UTC versus browser-local); per-user timezone consistency and historical totals/streak preservation are unresolved.
+- Dashboard savings show current goal progress, not a historical trend, because contribution dates are not stored. Historical pending quests cannot be derived; displayed quest history is based on XP completion events. Task status history is also not stored, so the status chart shows the current status of tasks created during the chosen range.
 - Express proxy trust cannot be safely configured until the production topology is confirmed; deployment docs conflict between PM2/nginx and Vercel/Render.
 - Account recovery needs an email provider; Terms/Privacy need owner-approved legal copy; backups and durable error monitoring need deployment/service setup.
 - Push delivery depends on valid deployment VAPID secrets, a continuously running backend, MongoDB indexes, and platform/browser support. Serverless deployments need a persistent worker or external scheduler.
@@ -64,7 +67,7 @@ npm run lint
 npm run build
 ```
 
-Most recently verified after the audit fixes: 81 server tests and 18 client tests passed; client lint and production build passed. The responsive landing page rendered at 360px, 768px, and 1440px with no horizontal overflow. Authenticated CRUD, historical data behavior, and live database workflows remain unverified because no disposable local MongoDB replica set is available.
+Most recently verified: 88 server tests and 22 client tests passed; client lint and production build passed. Dashboard timezone boundaries, owner scoping, range filters, disabled modules, empty periods, saved units, and client chart helpers have focused tests. The production build isolates Recharts into a lazy vendor chunk (526.64 kB / 150.14 kB gzip); the dashboard UI and chart module remain smaller. Fixture-based browser checks passed at 360, 768, and 1440 px with no horizontal overflow. Authenticated browser flows and database-backed workflows remain unverified because no disposable local MongoDB replica set is available.
 
 ## Audit work completed
 

@@ -74,30 +74,6 @@ app.use((req, res, next) => {
   }
   next();
 });
-// Landing content routes
-app.get('/api/v1/landing/hero', (req, res) => {
-  res.status(200).json({
-    success: true,
-    data: {
-      title: "MANAGE YOUR LIFE. MASTER YOUR HABITS.",
-      subtitle: "Level up yourself with a complete personal operating system built around discipline.",
-      ctaText: "Get Started",
-      scrollLabel: "Scroll down"
-    }
-  });
-});
-
-app.get('/api/v1/landing/quote', (req, res) => {
-  res.status(200).json({
-    success: true,
-    data: {
-      quote: "Show up. Finish what you start.",
-      author: "Shreeva Philosophy",
-      supportingText: "Discipline is choosing between what you want now and what you want most."
-    }
-  });
-});
-
 // Routes
 app.use('/api/v1/auth', authRoutes);
 app.use('/api/v1/tasks', taskRoutes);

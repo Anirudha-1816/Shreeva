@@ -17,8 +17,8 @@ export function createPwaConfig() {
         id: '/',
         // Installed-app navigation scope.
         scope: '/',
-      // Open the public landing page when the installed app launches.
-      start_url: '/',
+      // Open the protected app entry point when the installed app launches.
+      start_url: '/app/dashboard',
       // Removes browser UI around the app.
       display: 'standalone',
       // Status-bar and launch background color.

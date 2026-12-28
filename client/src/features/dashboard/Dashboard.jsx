@@ -1,59 +1,149 @@
-import React, { useEffect } from 'react';
-import { AnimatePresence, motion, useReducedMotion, useSpring, useTransform } from 'framer-motion';
+import { lazy, Suspense, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { dashboardApi, tasksApi, habitsApi, fitnessApi } from '../../api';
+import { dashboardApi, fitnessApi } from '../../api';
 import { getApiErrorMessage } from '../../api/response';
 import { Card } from '../../Components/Card';
-import { ProgressBar } from '../../Components/ProgressBar';
-import { formatCurrency } from '../../utils/formatCurrency';
 
-function AnimatedNumber({ value, format, reduceMotion }) {
-  const numericValue = Number(value);
-  const target = Number.isFinite(numericValue) ? numericValue : 0;
-  const spring = useSpring(0, { stiffness: 110, damping: 22 });
-  const display = useTransform(spring, (latest) => (
-    format ? format(latest) : Math.round(latest).toLocaleString()
-  ));
+const DashboardAnalyticsCharts = lazy(() => import('./DashboardAnalyticsCharts'));
 
-  useEffect(() => {
-    if (reduceMotion) {
-      spring.jump(target);
-      return;
-    }
-    spring.set(target);
-  }, [reduceMotion, spring, target]);
+const ranges = [
+  { value: '7d', label: '7 days' },
+  { value: '30d', label: '30 days' },
+  { value: '90d', label: '90 days' },
+  { value: '1y', label: '1 year' },
+];
 
-  return <motion.span>{display}</motion.span>;
+function AnalyticsSkeleton() {
+  return (
+    <div className="grid grid-cols-1 gap-4 xl:grid-cols-2" aria-label="Loading analytics">
+      {Array.from({ length: 4 }, (_, index) => (
+        <Card key={index} className="app-dashboard-card p-5">
+          <div className="app-analytics-skeleton h-4 w-36 rounded" />
+          <div className="app-analytics-skeleton mt-2 h-3 w-24 rounded" />
+          <div className="app-analytics-skeleton mt-5 h-44 rounded" />
+        </Card>
+      ))}
+    </div>
+  );
+}
+
+function LevelProgress({ xp }) {
+  const progress = Math.max(0, Math.min(100, Number(xp.level?.percent) || 0));
+  return (
+    <div className="app-dashboard-level">
+      <div
+        className="app-dashboard-level-ring"
+        style={{ '--level-progress': `${progress}%` }}
+        role="img"
+        aria-label={`Level ${xp.level?.level || 0}, ${Math.round(progress)} percent to next level`}
+      >
+        <div className="app-dashboard-level-inner">
+          <strong>{xp.level?.level || 0}</strong>
+          <span>LEVEL</span>
+        </div>
+      </div>
+      <p className="mt-2 text-center text-xs text-[var(--color-muted)]">
+        {xp.level?.rank || 'Rookie'} · {xp.level?.xpIntoLevel || 0} / {xp.level?.xpForNextLevel || 0} XP
+      </p>
+    </div>
+  );
+}
+
+function TodaySummary({ today, leaderboardEnabled }) {
+  const xp = today.xp;
+  const xpProgress = xp.dailyCap > 0
+    ? Math.max(0, Math.min(100, (xp.earnedToday / xp.dailyCap) * 100))
+    : 0;
+  return (
+    <Card className="app-dashboard-card app-dashboard-hero p-5 sm:p-6">
+      <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-center">
+        <div className="min-w-0 flex-1">
+          <p className="text-xs font-semibold uppercase tracking-wide text-[var(--color-accent)]">Today at a glance</p>
+          <h2 className="mt-2 text-xl font-semibold text-[var(--color-text)]">
+            Daily progress
+          </h2>
+          <div className="app-dashboard-daily-xp mt-3">
+            <div className="mb-2 flex items-center justify-between gap-3 text-xs">
+              <span className="text-[var(--color-muted)]">Daily XP</span>
+              <strong className="font-semibold text-[var(--color-text)]">{xp.earnedToday} / {xp.dailyCap} XP</strong>
+            </div>
+            <div
+              className="app-dashboard-daily-xp-track"
+              role="progressbar"
+              aria-label="Daily XP progress"
+              aria-valuenow={xp.earnedToday}
+              aria-valuemin={0}
+              aria-valuemax={xp.dailyCap}
+            >
+              <span style={{ width: `${xpProgress}%` }} />
+            </div>
+          </div>
+          <div className="app-dashboard-summary-grid mt-5">
+            {today.tasks && (
+              <div className="app-dashboard-summary-item">
+                <strong>{today.tasks.completed}<span> / {today.tasks.total}</span></strong>
+                <span>Tasks completed</span>
+              </div>
+            )}
+            {today.quests && (
+              <div className="app-dashboard-summary-item">
+                <strong>{today.quests.done}<span> / {today.quests.total}</span></strong>
+                <span>Quests completed</span>
+              </div>
+            )}
+            <div className="app-dashboard-summary-item">
+              <strong>{today.streak}</strong>
+              <span>Day streak</span>
+            </div>
+            {today.leaderboardRank != null && (
+              <div className="app-dashboard-summary-item">
+                <strong>#{today.leaderboardRank}</strong>
+                <span>Leaderboard rank</span>
+              </div>
+            )}
+          </div>
+          {leaderboardEnabled && today.leaderboardRank == null && (
+            <Link to="/app/leaderboard" className="mt-4 inline-flex text-xs text-[var(--color-muted)] underline underline-offset-2 hover:text-[var(--color-text)]">
+              View leaderboard
+            </Link>
+          )}
+        </div>
+        <LevelProgress xp={xp} />
+      </div>
+    </Card>
+  );
+}
+
+function RangeSelector({ value, onChange }) {
+  return (
+    <fieldset className="app-dashboard-range">
+      <legend className="sr-only">Analytics date range</legend>
+      {ranges.map((range) => (
+        <button
+          key={range.value}
+          type="button"
+          aria-pressed={value === range.value}
+          onClick={() => onChange(range.value)}
+        >
+          {range.label}
+        </button>
+      ))}
+    </fieldset>
+  );
 }
 
 export default function Dashboard() {
-  const prefersReducedMotion = useReducedMotion();
-  const { data, isPending: summaryPending, error: summaryError, refetch: refetchSummary } = useQuery({
-    queryKey: ['dashboard'],
-    queryFn: ({ signal }) => dashboardApi.getSummary({ signal }),
-  });
-
+  const [range, setRange] = useState('30d');
   const {
-    data: tasks = [],
-    isPending: tasksPending,
-    error: tasksError,
-    refetch: refetchTasks,
+    data,
+    isPending,
+    error,
+    refetch,
   } = useQuery({
-    queryKey: ['tasks', 'today'],
-    queryFn: ({ signal }) => tasksApi.getToday({}, { signal }),
+    queryKey: ['dashboard', 'analytics', range],
+    queryFn: ({ signal }) => dashboardApi.getAnalytics(range, { signal }),
   });
-
-  const {
-    data: habits = [],
-    isPending: habitsPending,
-    error: habitsError,
-    refetch: refetchHabits,
-  } = useQuery({
-    queryKey: ['habits'],
-    queryFn: ({ signal }) => habitsApi.getAll({ signal }),
-  });
-
   const {
     data: activeWorkout,
     isPending: workoutPending,
@@ -65,216 +155,73 @@ export default function Dashboard() {
     retry: false,
   });
 
-  if (summaryPending) {
-    return (
-      <div className="min-h-[50dvh] flex items-center justify-center">
-        <div className="w-8 h-8 border-2 border-[var(--color-accent)] border-t-transparent rounded-full animate-spin" />
-      </div>
-    );
-  }
-
-  if (summaryError || !data) {
-    return (
-      <div className="text-center py-8 text-[var(--color-danger)]">
-        <p>{getApiErrorMessage(summaryError, 'Could not load your dashboard.')}</p>
-        <button className="mt-2 underline" onClick={() => refetchSummary()}>Retry</button>
-      </div>
-    );
-  }
-
-  const todaysXp = data.xp?.todaysXp ?? 0;
-  const remainingXp = data.xp?.remainingXpToday ?? 0;
-  const dailyXpLimit = todaysXp + remainingXp || 1;
-  const tasksCompleted = data.tasks?.completed ?? 0;
-  const tasksTotal = data.tasks?.total ?? 0;
-  const habitsCompleted = data.habits?.completed ?? 0;
-  const habitsTotal = data.habits?.total ?? 0;
-  const motionDuration = prefersReducedMotion ? 0 : 0.22;
-
   return (
-    <div className="app-dashboard space-y-6">
+    <div className="app-dashboard space-y-5">
       <header className="app-dashboard-header">
         <div className="app-dashboard-icon" aria-hidden="true">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
             <path d="M4 13h6V4H4v9Zm10 7h6V11h-6v9ZM4 20h6v-3H4v3Zm10-13h6V4h-6v3Z" />
           </svg>
         </div>
-        <div>
+        <div className="min-w-0 flex-1">
           <h1 className="text-2xl font-semibold text-[var(--color-text)]">Dashboard</h1>
           <p className="mt-1 text-sm text-[var(--color-muted)]">A clear view of your day and progress</p>
         </div>
+        <RangeSelector value={range} onChange={setRange} />
       </header>
 
       {workoutPending && (
         <Card className="app-dashboard-card p-4">
-          <p role="status" className="text-sm text-[var(--color-muted)]">
-            Checking for a workout in progress…
-          </p>
+          <p role="status" className="text-sm text-[var(--color-muted)]">Checking for a workout in progress…</p>
         </Card>
       )}
       {workoutError && (
         <Card className="app-dashboard-card p-4">
           <p role="alert" className="text-sm text-[var(--color-danger)]">
             {getApiErrorMessage(workoutError, 'Could not check your workout status.')}
-            <button type="button" className="ml-2 underline" onClick={() => refetchWorkout()}>
-              Try again
-            </button>
+            <button type="button" className="ml-2 underline" onClick={() => refetchWorkout()}>Try again</button>
           </p>
         </Card>
       )}
       {activeWorkout && (
         <Card className="app-dashboard-card flex flex-wrap items-center justify-between gap-3 p-4">
           <div>
-            <h2 className="font-semibold text-white">Workout in progress</h2>
+            <h2 className="font-semibold text-[var(--color-text)]">Workout in progress</h2>
             <p className="mt-1 text-sm text-[var(--color-muted)]">
               {activeWorkout.planNameSnapshot || 'Your workout is saved. Continue when you’re ready.'}
             </p>
           </div>
-          <Link
-            to="/app/fitness"
-            className="rounded-md border border-[var(--color-line)] px-3 py-2 text-sm text-white hover:bg-[var(--color-hover)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--color-accent)]"
-          >
+          <Link to="/app/fitness" className="rounded-md border border-[var(--color-line)] px-3 py-2 text-sm text-[var(--color-text)] hover:bg-[var(--color-hover)]">
             Resume workout
           </Link>
         </Card>
       )}
 
-      <Card className="app-dashboard-card p-5">
-        <div className="mb-4 flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <div className="text-xs font-medium uppercase tracking-wide text-[var(--color-muted)]">Daily experience</div>
-            <div className="mt-1 text-2xl font-semibold text-white">
-              <AnimatedNumber value={todaysXp} reduceMotion={prefersReducedMotion} /> <span className="text-[var(--color-muted)]">/ {dailyXpLimit} XP</span>
-            </div>
-          </div>
-          <div className="text-right">
-            <div className="text-xs text-[var(--color-muted)]">Current level</div>
-            <div className="mt-1 font-semibold text-[var(--color-accent)]">
-              Level {data.xp?.level ?? 0}{data.xp?.rank ? ` · ${data.xp.rank}` : ''}
-            </div>
-          </div>
-        </div>
-        <ProgressBar value={todaysXp} max={dailyXpLimit} className="app-dashboard-progress" />
-        <div className="mt-3 flex flex-wrap justify-between gap-2 text-xs text-[var(--color-muted)]">
-          <span><AnimatedNumber value={data.xp?.totalXp ?? 0} reduceMotion={prefersReducedMotion} /> XP earned overall</span>
-          <span>{remainingXp} XP available today</span>
-        </div>
-      </Card>
-
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        <Card className="app-dashboard-card p-4">
-          <div className="text-2xl font-semibold text-white">
-            <AnimatedNumber value={tasksCompleted} reduceMotion={prefersReducedMotion} /> <span className="text-base font-normal text-[var(--color-muted)]">/ {tasksTotal}</span>
-          </div>
-          <div className="mt-2 text-xs text-[var(--color-muted)]">Tasks completed today</div>
+      {isPending ? (
+        <>
+          <Card className="app-dashboard-card p-6">
+            <div className="app-analytics-skeleton h-4 w-36 rounded" />
+            <div className="app-analytics-skeleton mt-5 h-28 rounded" />
+          </Card>
+          <AnalyticsSkeleton />
+        </>
+      ) : error || !data ? (
+        <Card className="app-dashboard-card p-6 text-center">
+          <p role="alert" className="text-sm text-[var(--color-danger)]">
+            {getApiErrorMessage(error, 'Could not load dashboard analytics.')}
+          </p>
+          <button type="button" className="mt-3 rounded-md border border-[var(--color-line)] px-4 py-2 text-sm hover:bg-[var(--color-hover)]" onClick={() => refetch()}>
+            Retry
+          </button>
         </Card>
-        <Card className="app-dashboard-card p-4">
-          <div className="text-2xl font-semibold text-white">
-            <AnimatedNumber value={habitsCompleted} reduceMotion={prefersReducedMotion} /> <span className="text-base font-normal text-[var(--color-muted)]">/ {habitsTotal}</span>
-          </div>
-          <div className="mt-2 text-xs text-[var(--color-muted)]">Habits logged today</div>
-        </Card>
-        <Card className="app-dashboard-card p-4">
-          <div className="text-2xl font-semibold text-white">
-            <AnimatedNumber
-              value={data.spentToday}
-              format={formatCurrency}
-              reduceMotion={prefersReducedMotion}
-            />
-          </div>
-          <div className="mt-2 text-xs text-[var(--color-muted)]">Spent today</div>
-        </Card>
-        <Card className="app-dashboard-card p-4">
-          <div className="text-2xl font-semibold text-white">
-            {data.latestSleep ? `${data.latestSleep.duration}h` : '—'}
-          </div>
-          <div className="mt-2 text-xs text-[var(--color-muted)]">
-            {data.latestSleep ? 'Most recent sleep' : 'No sleep logged'}
-          </div>
-        </Card>
-      </div>
-
-      <div className="grid gap-4 xl:grid-cols-2">
-        <Card className="app-dashboard-card p-4">
-          <div className="mb-3 flex items-center justify-between gap-2">
-            <div>
-              <h2 className="font-semibold text-white">Today&apos;s tasks</h2>
-              <p className="mt-1 text-xs text-[var(--color-muted)]">{tasks.length} on your list</p>
-            </div>
-            <Link to="/app/tasks" className="rounded px-2 py-1 text-xs text-[var(--color-muted)] hover:bg-[var(--color-hover)] hover:text-white focus-visible:outline">
-              View tasks
-            </Link>
-          </div>
-          <div className="space-y-1">
-            {tasksError ? (
-              <p className="py-4 text-xs text-[var(--color-danger)]">{getApiErrorMessage(tasksError, 'Could not load tasks.')} <button className="underline" onClick={() => refetchTasks()}>Retry</button></p>
-            ) : tasksPending ? (
-              <p className="py-4 text-center text-xs text-[var(--color-muted)]">Loading tasks...</p>
-            ) : tasks.length === 0 ? (
-              <p className="py-4 text-center text-xs text-[var(--color-muted)]">No tasks set for today</p>
-            ) : (
-              <AnimatePresence>
-                {tasks.map((task, index) => (
-                  <motion.div
-                    layout
-                    key={task._id}
-                    className="app-dashboard-list-item flex items-center justify-between gap-3 overflow-hidden rounded-md px-2.5 py-2"
-                    initial={prefersReducedMotion ? false : { opacity: 0, y: 7 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={prefersReducedMotion ? undefined : { opacity: 0, height: 0, marginTop: 0 }}
-                    transition={{ duration: motionDuration, delay: prefersReducedMotion ? 0 : index * 0.035 }}
-                  >
-                    <span className={`min-w-0 truncate text-sm ${task.status === 'done' ? 'line-through text-[var(--color-muted)]' : 'text-white'}`}>{task.title}</span>
-                    <span className={`shrink-0 rounded px-2 py-1 text-[11px] ${task.status === 'done' ? 'bg-[var(--color-success)]/10 text-[var(--color-success)]' : 'bg-[var(--color-accent)]/10 text-[var(--color-accent)]'}`}>
-                      {task.status}
-                    </span>
-                  </motion.div>
-                ))}
-              </AnimatePresence>
-            )}
-          </div>
-        </Card>
-
-        <Card className="app-dashboard-card p-4">
-          <div className="mb-3 flex items-center justify-between gap-2">
-            <div>
-              <h2 className="font-semibold text-white">Your habits</h2>
-              <p className="mt-1 text-xs text-[var(--color-muted)]">{habits.length} active</p>
-            </div>
-            <Link to="/app/habits" className="rounded px-2 py-1 text-xs text-[var(--color-muted)] hover:bg-[var(--color-hover)] hover:text-white focus-visible:outline">
-              View habits
-            </Link>
-          </div>
-          <div className="space-y-1">
-            {habitsError ? (
-              <p className="py-4 text-xs text-[var(--color-danger)]">{getApiErrorMessage(habitsError, 'Could not load habits.')} <button className="underline" onClick={() => refetchHabits()}>Retry</button></p>
-            ) : habitsPending ? (
-              <p className="py-4 text-center text-xs text-[var(--color-muted)]">Loading habits...</p>
-            ) : habits.length === 0 ? (
-              <p className="py-4 text-center text-xs text-[var(--color-muted)]">No habits set up</p>
-            ) : (
-              <AnimatePresence>
-                {habits.slice(0, 5).map((habit, index) => (
-                  <motion.div
-                    layout
-                    key={habit._id}
-                    className="app-dashboard-list-item flex items-center justify-between gap-3 overflow-hidden rounded-md px-2.5 py-2"
-                    initial={prefersReducedMotion ? false : { opacity: 0, y: 7 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={prefersReducedMotion ? undefined : { opacity: 0, height: 0, marginTop: 0 }}
-                    transition={{ duration: motionDuration, delay: prefersReducedMotion ? 0 : index * 0.035 }}
-                  >
-                    <span className="min-w-0 truncate text-sm text-white">{habit.name}</span>
-                    <span className="shrink-0 text-xs font-medium text-[var(--color-accent)]">
-                      {habit.streak || 0} day streak
-                    </span>
-                  </motion.div>
-                ))}
-              </AnimatePresence>
-            )}
-          </div>
-        </Card>
-      </div>
+      ) : (
+        <>
+          <TodaySummary today={data.today} leaderboardEnabled={data.modules.leaderboard} />
+          <Suspense fallback={<AnalyticsSkeleton />}>
+            <DashboardAnalyticsCharts data={data} />
+          </Suspense>
+        </>
+      )}
     </div>
   );
 }

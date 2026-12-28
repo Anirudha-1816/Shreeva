@@ -6,7 +6,6 @@ import Splash from './Components/landing/Splash';
 
 const Login = lazy(() => import('./features/auth/pages/Login'));
 const Signup = lazy(() => import('./features/auth/pages/Signup'));
-const Landing = lazy(() => import('./Components/landing'));
 
 // Dashboard pages
 const Dashboard = lazy(() => import('./features/dashboard/Dashboard'));
@@ -120,7 +119,11 @@ export default function App() {
             )}
           >
             <Routes>
-              <Route path="/" element={<Landing />} />
+              <Route path="/" element={
+                <PublicRoute>
+                  <Navigate to="/login" replace />
+                </PublicRoute>
+              } />
               <Route path="/login" element={
                 <PublicRoute>
                   <Login />

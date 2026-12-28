@@ -35,6 +35,9 @@ export default defineConfig(({ mode }) => {
         output: {
           manualChunks(id) {
             const modulePath = id.replace(/\\/g, '/')
+            if (modulePath.includes('/node_modules/recharts/')) {
+              return 'recharts-vendor'
+            }
             if (modulePath.includes('/node_modules/react-dom/')
               || modulePath.includes('/node_modules/react/')
               || modulePath.includes('/node_modules/scheduler/')) {

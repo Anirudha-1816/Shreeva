@@ -11,7 +11,7 @@ import { Transaction } from '../../finance/models/transaction.model.js';
 import { recordXp } from '../../gamification/services/xpService.js';
 import { checkAchievements } from '../../gamification/services/achievementService.js';
 import { ApiError } from '../../../utils/ApiError.js';
-import { startOfUtcDay, startOfNextUtcDay } from '../../../utils/date.js';
+import { getZonedDateRange } from '../../../utils/date.js';
 
 // Quest definitions by module
 const QUEST_TEMPLATES = {
@@ -37,28 +37,31 @@ const QUEST_TEMPLATES = {
   ],
 };
 
-export const getTodaysQuests = async (userId, enabledModules = []) => {
+export const getTodaysQuests = async (userId, enabledModules = [], timeZone = null) => {
+  let settings = null;
   if (enabledModules.length === 0) {
-    const settings = await UserSettings.findOne({ userId }).lean();
+    settings = await UserSettings.findOne({ userId }).lean();
     enabledModules = settings
       ? settings.enabledModules.filter((module) => module.enabled).map((module) => module.moduleKey)
       : ['tasks', 'habits', 'finance', 'food', 'fitness', 'sleep', 'journal'];
   }
 
-  // First, clean up expired quests
-  await Quest.deleteMany({ userId, expiresAt: { $lt: new Date() } });
+  const now = new Date();
+  const dateRange = getZonedDateRange('7d', timeZone || settings?.timezone || 'UTC', now);
+  await Quest.deleteMany({ userId, expiresAt: { $lt: now } });
 
   // Check if we already have quests for today
-  const startOfToday = startOfUtcDay();
-  const endOfToday = startOfNextUtcDay(startOfToday);
-
   const existingCount = await Quest.countDocuments({
     userId,
-    startsAt: { $gte: startOfToday, $lt: endOfToday },
+    startsAt: { $gte: dateRange.todayStart, $lt: dateRange.todayEnd },
   });
 
   if (existingCount > 0) {
-    return Quest.find({ userId, expiresAt: { $gte: new Date() } }).sort({ createdAt: 1 });
+    return Quest.find({
+      userId,
+      startsAt: { $gte: dateRange.todayStart, $lt: dateRange.todayEnd },
+      expiresAt: { $gte: now },
+    }).sort({ createdAt: 1 });
   }
 
   // Generate new quests based on enabled modules
@@ -101,15 +104,15 @@ export const getTodaysQuests = async (userId, enabledModules = []) => {
 
 export const completeQuest = async (userId, questKey) => {
   const now = new Date();
-  const startOfToday = startOfUtcDay(now);
-  const startOfTomorrow = startOfNextUtcDay(startOfToday);
-  const todayRange = { $gte: startOfToday, $lt: startOfTomorrow };
+  const settings = await UserSettings.findOne({ userId }).select('timezone').lean();
+  const dateRange = getZonedDateRange('7d', settings?.timezone || 'UTC', now);
+  const todayRange = { $gte: dateRange.todayStart, $lt: dateRange.todayEnd };
 
   const quest = await Quest.findOne({
     userId,
     questKey,
     completed: false,
-    startsAt: { $lte: now },
+    startsAt: { $gte: dateRange.todayStart, $lt: dateRange.todayEnd },
     expiresAt: { $gt: now },
   });
   if (!quest) throw new ApiError(404, 'Active quest not found');

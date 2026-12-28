@@ -44,6 +44,7 @@ Do not scan every feature for a focused change. This map is a starting point, no
 - Axios for API calls and in-memory Bearer token handling.
 - Tailwind CSS 4 through `@tailwindcss/vite`; shared CSS variables and global styles are in `src/index.css`.
 - Framer Motion for animated UI and interactions; the startup illustration uses CSS animations.
+- Recharts for lazy-loaded dashboard analytics charts.
 - `vite-plugin-pwa` for a generated service worker, manifest, and static build precache.
 - ESLint 9 with the React Hooks plugin.
 
@@ -88,7 +89,6 @@ No Redis client, email/SMS provider, payments service, analytics vendor, or OAut
 │       ├── main.jsx            # theme, React Query, auth and PWA providers
 │       ├── api/                # Axios instance and feature API helpers
 │       ├── Components/         # shared UI, Notion primitives, startup illustration
-│       ├── Pages/Landing/      # older landing sections/API; not the current root screen
 │       ├── pwa/                # service-worker updates, install UX, offline indicator
 │       ├── features/
 │       │   ├── auth/
@@ -115,7 +115,7 @@ No Redis client, email/SMS provider, payments service, analytics vendor, or OAut
     ├── server.js               # validates config, connects Mongo, starts HTTP
     ├── ecosystem.config.cjs    # PM2 configuration
     ├── src/
-    │   ├── app.js              # middleware, public landing/health, route mounts
+    │   ├── app.js              # middleware, health, and route mounts
     │   ├── config/             # env validation and DB connection
     │   ├── middleware/         # authentication, validation, errors
     │   ├── modules/
@@ -142,7 +142,7 @@ No Redis client, email/SMS provider, payments service, analytics vendor, or OAut
     └── tests/                  # server Node test-runner tests
 ```
 
-The feature folders shown above contain the actual JSX/model/controller/service/route files listed in the sections below. Client folders for analytics, calendar, gamification, onboarding, search, and work have no implementation files in the current inventory. `Components/landing/` provides the responsive mobile/desktop marketing landing page at `/`; the global startup screen belongs to `StartupGate`. `Pages/Landing/` is a separate older landing implementation. There is no client workflow for several backend concepts such as recurring finance rules or the legacy `WorkoutPlan` model; weekly Workout Splits are a separate implemented feature.
+The feature folders shown above contain the actual JSX/model/controller/service/route files listed in the sections below. Client folders for analytics, calendar, gamification, onboarding, search, and work have no implementation files in the current inventory. `Components/landing/` provides the startup splash only; `/` redirects to authentication or the dashboard through existing route guards. There is no client workflow for several backend concepts such as recurring finance rules or the legacy `WorkoutPlan` model; weekly Workout Splits are a separate implemented feature.
 
 ### Feature file inventory
 
@@ -151,11 +151,10 @@ Client feature pages present:
 | Area | Files |
 |---|---|
 | Shared UI | `Components/Button.jsx`, `Card.jsx`, `ConfirmModal.jsx`, `EmptyState.jsx`, `Input.jsx`, `ProgressBar.jsx`, `StatCard.jsx` |
-| Startup screen | `Components/landing/{index,Splash,LandingMobile,LandingDesktop,parts}.jsx`, `splash.css` |
-| Older landing | `Pages/Landing/Landing.jsx`, `api/landingPageApi.js`, `Components/{HeroContent,Navbar,QuoteContent,Skeleton}.jsx` |
+| Startup screen | `Components/landing/{Splash,splash.css}.jsx`, `splash.css` |
 | PWA | `pwa/{InstallMenuItem,IosInstallHint,OfflineBadge,UpdateToast,useOnlineStatus,usePwaInstall,usePwaUpdate}.jsx`; `public/push-handler.js` extends the generated worker |
 | Auth | `features/auth/AuthContext.jsx`, `AuthPage.jsx`, `pages/{Login,Signup}.jsx` |
-| Dashboard/layout | `features/dashboard/Dashboard.jsx`, `features/layout/DashboardLayout.jsx` |
+| Dashboard/layout | `features/dashboard/Dashboard.jsx`, `features/dashboard/DashboardAnalyticsCharts.jsx`, `features/dashboard/ChartCard.jsx`, `features/layout/DashboardLayout.jsx` |
 | Feature screens | `features/{finance,fitness,food,goals,journal,leaderboard,notes,quests,reviews,settings,sleep,smoking}/<Feature>Page.jsx`; fitness also has `WorkoutSplitsView.jsx` |
 | Tasks/habits | `features/tasks/TasksPage.jsx`; `features/habits/HabitsPage.jsx` |
 
@@ -190,7 +189,7 @@ Server feature files present (each module's files are in the named subdirectorie
 2. `AuthContext.jsx` restores the session with `refreshAccessSession()` (`POST /auth/refresh`). It keeps the short-lived access token in memory and exposes `login`, `signup`, `logout`, and auth retry state.
 3. `index.html` paints the dumbbell startup screen before client JavaScript runs; its `#root` is a sibling outside the splash. `App.jsx` keeps React routes unmounted in `StartupGate` until auth initialization finishes and at least three seconds have elapsed, then fades and removes the static splash. If auth takes longer, the screen stays visible longer. Auth errors then reach the existing retry UI.
 4. Route guards wait for auth initialization. `/login` and `/signup` are public-only; authenticated users are redirected to `/app/dashboard`. Protected `/app/*` routes require a user. Dashboard modules are lazy-loaded beneath `DashboardLayout`.
-5. The current `/` route lazy-loads `Components/landing/index.jsx`, which selects the mobile or desktop landing layout through responsive CSS. The global startup screen belongs to `StartupGate`, not the landing route. `Pages/Landing/` is not the active `/` page.
+5. `/` uses `PublicRoute`; authenticated users are redirected to `/app/dashboard`, while unauthenticated users are redirected to `/login`. Unknown routes redirect to `/`. The global startup splash belongs to `StartupGate`, not a marketing landing route.
 6. Feature components call helpers in `src/api/index.js`. Helpers share `api/axios.js`; feature helpers unwrap the API envelope while auth uses raw Axios responses.
 7. Axios uses `withCredentials: true`, attaches the in-memory access JWT as a Bearer token, and on an eligible 401 attempts one refresh and one request retry. Auth endpoints are excluded to avoid refresh loops. A failed refresh dispatches `shreeva:unauthorized`, clearing auth state.
 8. React Query owns the feature query cache and pages generally invalidate keys after mutations. Defaults use a 30-second stale window, disable window-focus refetches, do not retry 4xx/429 responses, and retry network/5xx failures once. Query functions should pass React Query's `signal` through API helpers.
@@ -250,12 +249,12 @@ Model definitions are in each module's `models/` folder, except the fitness mode
 
 Base prefix is `/api/v1`. Except for auth, landing, and health, mounted API routes require authentication. Success responses normally use `{ success: true, data: ... }`; signup/login return `data.user` and `data.accessToken`, and some actions include `message`. Errors use `{ success: false, message }`, with `errors` field details for request and Mongoose validation failures; development includes a stack.
 
-`app.js` additionally exposes `GET /api/health`, `GET /api/v1/landing/hero`, and `GET /api/v1/landing/quote`.
+`app.js` additionally exposes `GET /api/health`. There is no public landing content API.
 
 | Prefix | Methods and route paths (suffixes) | Request/query notes |
 |---|---|---|
 | `/auth` | `POST /signup`, `/login`, `/logout`, `/refresh`; `GET /me`, `/me/profile-photo`; `PUT /me/profile-photo` | Signup/login return an access JWT and set the HTTP-only refresh cookie. Refresh rotates that cookie and returns a new access JWT. Logout revokes and clears the refresh cookie. |
-| `/dashboard` | `GET /` | Aggregated daily summary. |
+| `/dashboard` | `GET /`, `GET /analytics?range=7d\|30d\|90d\|1y` | Legacy daily summary and protected aggregate-only dashboard analytics. Range is validated; analytics use the authenticated user ID and saved timezone/units, and omit disabled module data. |
 | `/tasks` | `GET /`, `/today`, `/overdue`; `POST /`; `PUT /:id`; `PATCH /:id/complete`; `DELETE /:id` | List filters: status, tag, view, page, limit; today accepts page/limit. Create/update schemas are Zod-validated. |
 | `/habits` | `GET /`, `/today-count`; `POST /`; `POST /:habitId/log`; `PUT /:habitId`; `DELETE /:habitId`; `DELETE /:habitId/logs/:logId` | Create/log payloads Zod-validated. |
 | `/finance` | `GET/POST /transactions`; `GET /summary/monthly`; `GET/POST /categories`; `GET/POST /budgets`; `GET /budgets/:categoryId/status`; `GET/POST /savings`; `POST /savings/:goalId/add`; `GET /export/csv` | Transactions accept startDate/endDate/type/page/limit; summary accepts year/month; categories type; budgets period; export date range. |
@@ -345,9 +344,172 @@ There is no OpenAPI/Swagger specification. Read the relevant route, controller, 
 
 ### Dashboard and settings
 
-- Dashboard composes task/habit counts, same-day spending, latest sleep, currency and XP into a single response. Daily boundaries use UTC. Currency comes from `UserSettings.currency`, falling back to legacy `User.currency` and then INR.
+- `/app/dashboard` calls `GET /api/v1/dashboard/analytics?range=...`; the legacy `GET /api/v1/dashboard` response remains available and unchanged. Analytics aggregate task/quest status and completion, habits, transactions/categories, current savings goals, workout sessions, body metrics, XP, journal mood labels/counts, and note counts. The response never includes journal text or raw transaction/workout/note records. Every aggregation/read is scoped to the authenticated user and disabled modules are omitted.
+- `Dashboard.jsx` displays Today plus the analytics sections that `DashboardAnalyticsCharts.jsx` actually renders: Money & savings, Fitness & body, Habits, Tasks & quests, and Experience. Although the API also returns journal mood and note counts, this chart component currently has no Reflection & notes section. Card headers, empty states, chart tooltips, and level/XP presentation use existing theme tokens.
+- The dashboard offers 7-day, 30-day, 90-day, and 1-year ranges. It uses saved timezone boundaries for analytics and daily quests, zero-fills date series, and lazy-loads Recharts. The body-metric renderer converts length measurements to the saved unit; a weight conversion is calculated in the chart module but is not currently rendered. The current rank is shown only when the user's leaderboard visibility permits it.
+- Historical savings contributions are not stored, so the API returns only current goal progress; the current chart renderer does not display those goal values. Historical pending quests cannot be reconstructed; quest history counts completions from XP events. Task status is a snapshot for tasks created in the selected range because task status history is not stored. Some other modules still use UTC or browser-local days; the dashboard's timezone behavior does not migrate or reinterpret old records.
+- The legacy daily summary still uses UTC boundaries. Its currency comes from `UserSettings.currency`, falling back to legacy `User.currency` and then INR.
 - Settings exposes general preferences on the page and keeps module visibility in a dialog. It exports selected user collections and deletes the account plus associated collections, including push subscriptions and delivery claims, within a transaction. Newly created settings inherit existing user currency, units, and timezone.
 - Daily reminders are opt-in from Settings. The permission prompt is only requested from the button click; Workbox imports `client/public/push-handler.js` into the existing worker. Node-cron schedules 12:30 PM `Asia/Kolkata`; the unique `(userId, reminderDate)` claim prevents duplicate sends across processes. Delivery remains under development until deployment VAPID configuration and live browser delivery are verified.
+
+#### Dashboard analytics implementation: `client/src/features/dashboard/DashboardAnalyticsCharts.jsx`
+
+This subsection documents the chart renderer and its current data contract. It describes source code behavior; it does not claim that database-backed browser flows have been exercised.
+
+##### End-to-end data flow
+
+1. **Database and models.** `server/src/modules/dashboard/services/dashboardService.js` reads records using the authenticated `userId`. Chart-related sources are:
+   - `Task` (`server/src/modules/tasks/models/task.model.js`): task status, creation time, completion time, due date.
+   - `Quest` (`server/src/modules/quests/models/quest.model.js`, through `getTodaysQuests`): current daily quest completion status.
+   - `HabitLog` (`server/src/modules/habits/models/habitLog.model.js`): habit IDs and log creation time.
+   - `Transaction` and `Category` (`server/src/modules/finance/models/transaction.model.js` and `category.model.js`): transaction date/type/amount and category name/color.
+   - `SavingsGoal` (`server/src/modules/finance/models/savingsGoal.model.js`): current goal name, current amount, and target amount.
+   - `WorkoutLog` and `BodyMetric` (`server/src/modules/fitness/models/exercise.model.js`): completed workout dates and dated body measurements.
+   - `XpEvent` and `UserXp` (`server/src/modules/gamification/models/xpEvent.model.js` and `userXp.model.js`): XP events and total XP/streak.
+   - `JournalEntry` and `Note` (`server/src/modules/journal/models/journal.model.js` and `server/src/modules/notes/models/note.model.js`): mood labels/counts and note count. These values are returned by the API but are not rendered by this chart component.
+   - `UserSettings` (`server/src/modules/settings/models/userSettings.model.js`): enabled modules, timezone, and units. If settings do not exist, the service falls back to the user's timezone and then `UTC`; units default to metric.
+2. **Route and controller.** `server/src/app.js` mounts the dashboard router at `/api/v1/dashboard`. `server/src/modules/dashboard/routes/dashboard.routes.js` applies `auth` to both routes. `GET /analytics` calls `getDashboardAnalytics` in `server/src/modules/dashboard/controllers/dashboard.controller.js`; its strict Zod query schema (`server/src/modules/dashboard/validations/dashboard.validator.js`) accepts only `range=7d|30d|90d|1y`, defaulting to `30d`. Invalid range or extra query keys produce a 400 validation error. The controller passes `req.user._id` and the validated range to the service, then returns `{ success: true, data }`.
+3. **Aggregation service.** `getDashboardAnalytics` in `server/src/modules/dashboard/services/dashboardService.js` calculates a timezone-aware date window with `getZonedDateRange` from `server/src/utils/date.js`, runs owner-scoped Mongo aggregations/queries in parallel, zero-fills time series, and returns the analytics object below. Disabled supported modules have `null` chart data and are not queried for their chart data. In this implementation, chart support covers tasks, quests, habits, finance, fitness, journal, notes, and leaderboard; it does not create food, sleep, smoking, or goal chart objects.
+4. **API helper and client query.** `dashboardApi.getAnalytics(range, { signal })` in `client/src/api/index.js` requests `/dashboard/analytics` through `client/src/api/axios.js` (base URL `/api/v1`). `apiRequest`/`extractApiPayload` in `client/src/api/response.js` reject a missing or unsuccessful envelope and return only `response.data.data`.
+5. **Dashboard page and chart render.** `Dashboard` in `client/src/features/dashboard/Dashboard.jsx` keeps the selected range in React state (initially `30d`), fetches with React Query key `['dashboard', 'analytics', range]`, and passes the unwrapped response as `<DashboardAnalyticsCharts data={data} />`. The chart component transforms the response for display; Recharts renders the chart primitives inside `ChartFrame`.
+
+##### Exact `data` prop shape
+
+The chart component consumes the following service response. `range` and `charts.xp` are expected to exist; enabled-module chart members may be `null`. The service returns extra `today` and `modules` fields because the same payload also feeds `TodaySummary`.
+
+```js
+{
+  range: {
+    name: '7d' | '30d' | '90d' | '1y',
+    timeZone: 'Asia/Kolkata',      // saved timezone, fallback user timezone, then UTC
+    bucketUnit: 'day' | 'week' | 'month',
+    units: 'metric' | 'imperial'
+  },
+  modules: {
+    tasks: Boolean, quests: Boolean, habits: Boolean, finance: Boolean,
+    fitness: Boolean, journal: Boolean, notes: Boolean, leaderboard: Boolean
+  },
+  today: {
+    tasks: { total: Number, completed: Number } | null,
+    quests: { done: Number, pending: Number, total: Number } | null,
+    streak: Number,
+    xp: {
+      total: Number, earnedToday: Number, dailyCap: Number, remainingToday: Number,
+      level: {
+        level: Number, rank: String, xpIntoLevel: Number,
+        xpForNextLevel: Number, percent: Number
+      }
+    },
+    leaderboardRank: Number | null
+  },
+  charts: {
+    tasks: {
+      status: [{ name: 'Done' | 'Pending', value: Number }],
+      completedByPeriod: [{ key: 'YYYY-MM-DD' | 'YYYY-MM', value: Number }]
+    } | null,
+    quests: {
+      todayStatus: [{ name: 'Done' | 'Pending', value: Number }],
+      completedByPeriod: [{ key: 'YYYY-MM-DD' | 'YYYY-MM', value: Number }]
+    } | null,
+    habits: {
+      daysWithLogs: Number, daysWithoutLogs: Number, totalDays: Number,
+      dailyConsistency: [{ key: 'YYYY-MM-DD', count: Number }]
+    } | null,
+    finance: {
+      cashFlow: [{ key: 'YYYY-MM-DD' | 'YYYY-MM', income: Number, expense: Number }],
+      expensesByCategory: [{ name: String, amount: Number, color: String | null }],
+      savingsGoals: [{ name: String, currentAmount: Number, targetAmount: Number }]
+    } | null,
+    fitness: {
+      workoutsByPeriod: [{ key: 'YYYY-MM-DD' | 'YYYY-MM', value: Number }],
+      bodyMetrics: [{
+        key: 'YYYY-MM-DD', weight: Number | null, chest: Number | null,
+        waist: Number | null, hips: Number | null, arms: Number | null, legs: Number | null
+      }]
+    } | null,
+    xp: { earnedByPeriod: [{ key: 'YYYY-MM-DD' | 'YYYY-MM', value: Number }] },
+    journal: { entryCount: Number, moods: [{ mood: String, count: Number }] } | null,
+    notes: { createdCount: Number } | null
+  }
+}
+```
+
+`key` values are day keys for 7d/30d, Monday-based week keys for 90d, and month keys for 1y. `getZonedDateRange` uses the selected timezone to calculate the start of the first day and today's boundaries; its end is the current instant, not the end of today. The server fills missing date buckets with zeroes. A representative 7-day fixture in `server/tests/dashboard-analytics.test.js` includes `range.timeZone === 'Asia/Kolkata'`, task status `Done: 3` and `Pending: 3`, one `Food` expense-category slice, seven daily cash-flow buckets, and daily body metrics.
+
+##### Server-side aggregation and meaning
+
+- **Tasks:** `buildTaskPipeline` filters by `userId`. Today's summary counts tasks due in today's zoned interval plus tasks without a due date. The status facet counts tasks created in the selected range by their *current* `status`; `summarizeTaskStatus` combines `todo` and `in_progress` into `Pending`. Completion series count `done` tasks by `completedAt`. Since status history is not stored, the donut is not a historical status snapshot.
+- **Quests:** the current quest status comes from `getTodaysQuests(userId, activeQuestModules, timeZone)` and is split by its `completed` flag. The historical completion series counts `XpEvent` records whose action is `COMPLETE_DAILY_QUEST`; historical pending quests cannot be reconstructed from these events.
+- **Habits:** `HabitLog` records in the range are grouped by zoned `createdAt` day and `habitId`. `summarizeHabitDays` counts distinct habit IDs per day and supplies every calendar day with `count: 0` when there were no logs. This grouping uses log creation time, not the model's `date` field.
+- **Finance:** transactions in range are grouped by zoned transaction `date` into income and expense totals. Expense categories are resolved with an owner-constrained lookup to `Category`. If there are at most six categories, all are returned; with more than six, the first five (already sorted by amount descending) remain and the rest are summed into `Other`. Savings goals are queried as current values only; there is no contribution history in this chart response.
+- **Fitness:** completed `session` workout records are dated by `startedAt`; legacy non-session records use `workoutDate`. The aggregation deduplicates session records by `sessionId` and legacy records by local workout date, then counts by zoned day. Body metrics are averaged per zoned date (`$avg` for weight/chest/waist/hips/arms/legs). Missing averages become `null` in the returned rows.
+- **XP:** `XpEvent` amounts are summed per zoned date for the selected range and zero-filled. XP earned today uses today's zoned interval. Total XP and streak come from `UserXp`; the service calculates level progress and rank.
+- **Journal and notes:** journal entries are counted and mood labels are grouped for the range; notes are counted by `createdAt`. Their text/body is not returned in analytics. The chart component currently does not display either dataset.
+
+##### Components and helpers in `DashboardAnalyticsCharts.jsx`
+
+The module is lazy-loaded by `Dashboard.jsx`; its internal chart helpers are file-local and are not exported for use elsewhere. `DashboardAnalyticsCharts` has one prop, `data`, and no local state. It reads the system reduced-motion preference with Framer Motion's `useReducedMotion()`.
+
+| Component/function | Inputs and behavior |
+|---|---|
+| `formatNumber` | Converts a value with `Number(value) || 0`, then formats with `Intl.NumberFormat(undefined, { maximumFractionDigits: 0 })`. It is used in non-currency chart tooltips. |
+| `ChartTooltip` | Recharts custom tooltip props (`active`, `payload`, `label`) plus `bucketUnit`, optional `currency`, and optional `unit`. Returns `null` unless active with payload. It formats a date label when present; each payload value is formatted as INR if `currency`, otherwise as a rounded locale number followed by `unit`. |
+| `ChartFrame` | Takes `children` and an accessible `label`; provides a `role="group"` wrapper and a full-size `ResponsiveContainer`. |
+| `DonutChart` | Takes `data` (`{ name, value, color? }[]`), `label`, `bucketUnit`, optional `currency`/`unit`, and `reduceMotion`. Renders a doughnut (`Pie` with inner radius 58%, outer radius 82%, 2° padding), cells, tooltip, and bottom legend. Uses a provided color or cycles through six theme colors. |
+| `ActivityBars` | Takes keyed rows, `bucketUnit`, optional `dataKey` (default `value`), `name` (default `Completed`), `unit` (default `items`), and `reduceMotion`. Renders one rounded-top `Bar`, date X axis, integer Y axis, grid, tooltip, and legend. |
+| `MeasurementTrendChart` | Takes metric rows, `bucketUnit`, display `unit`, and `reduceMotion`. Adds a line only for each of chest/waist/hips/arms/legs that has at least one finite numeric value in the input; the lines use the first five theme colors. |
+| `HabitHeatmap` | Takes `{ key, count }[]`. Calls `getHabitHeatmapCells`, computes maximum count (at least 1), creates one grid column per seven cells, and sets intensity to `ceil(count / maxCount * 4)` (padding cells use 0). Each real day has a native title and accessible label with its date and count. |
+| `SavingsProgress` | Takes goals with name/current/target amounts and would render progress rows; progress is `min(100, currentAmount / targetAmount * 100)` when target is positive, otherwise 0. **Currently unused**: the function is declared but never rendered. |
+| `MetricCountCard` | Takes title/count/label/navigation/takeaway and wraps a count in `ChartCard`. **Currently unused**. |
+| `AnalyticsSection` | Takes title, optional subtitle/className, and children; renders a labeled section and a responsive grid. |
+| `DashboardAnalyticsCharts` | Takes the complete analytics response. Derives chart series/totals and conditionally renders module sections and cards as described below. |
+
+`CashFlowChart` and `TrendChart` exist only in commented-out source; they are not components at runtime. `chartColors` is an ordered list of six CSS theme variables: accent, success, warning, info, danger, muted. `numberFormatter` is created once at module scope.
+
+##### Chart library, data transforms, and formatting
+
+- **Recharts used at runtime:** `ResponsiveContainer`, `PieChart`/`Pie`/`Cell`, `BarChart`/`Bar`, `LineChart`/`Line`, `AreaChart`/`Area`, `CartesianGrid`, `XAxis`, `YAxis`, `Tooltip`, and `Legend`. `Pie` consumes `{ name, value, color? }`; bars and areas consume `{ key, value }`; the measurement line chart consumes `{ key, chest?, waist?, hips?, arms?, legs? }`. Tick and tooltip labels use `formatPeriodLabel`. Grid/axis colors use CSS variables. All Recharts animations receive `isAnimationActive={!reduceMotion}`: a reduced-motion preference disables animation; otherwise it is enabled. `HabitHeatmap` and progress/card layouts are ordinary DOM/CSS, not Recharts.
+- **Tooltip number/currency:** `formatCurrency` from `client/src/utils/formatCurrency.js` coerces with `Number(amount) || 0` and formats with `Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' })`. The expense-category tooltip uses this INR formatter. Other chart tooltips round to zero fractional digits using the browser's default locale and append the supplied unit (`workouts`, `tasks`, `quests`, `days`, or `XP`).
+- **Currency limitation:** the expense chart labels itself INR and its tooltip is hard-coded to INR; `DashboardAnalyticsCharts` does not read a currency preference or convert transaction amounts. This behavior is separate from the legacy daily summary currency handling.
+- **Date labels:** `formatPeriodLabel(key, bucketUnit)` in `client/src/features/dashboard/dashboardAnalytics.js` turns a month key into its first day, parses at UTC noon, and formats the month abbreviation plus either day number or 2-digit year in UTC. If parsing fails it returns the original key.
+- **Series sums / empty detection:** `sumValues(rows, field='value')` adds `Number(row[field]) || 0`; `hasPositiveValue(rows, field='value')` checks whether any numeric field is greater than zero. They treat missing/nonnumeric field values as zero/false, but expect each row itself to be an object.
+- **Measurement conversion:** the component treats `range.units === 'imperial'` as imperial; every other value selects metric. `displayBodyWeight` returns `round1(kg * 2.20462)` for imperial, or `round1(kg)` for metric. `displayBodyMeasurement` returns `round1(cm / 2.54)` for imperial, or `round1(cm)` for metric. Both helpers return `null` unless the input is a finite number. Units shown are `lb`/`kg` and `in`/`cm`. The `BodyMetric` schema stores numeric values without a unit field, but `BodyMetricsView.jsx` converts imperial form values into stored metric values (`toStoredWeight`/`toStoredMeasurement`) and converts them back for display; the chart follows that same stored-kg/cm convention.
+- **Weight plausibility review:** `getPlausibleBodyWeightRows` converts each row's weight with `Number`, places finite values from 30 through 300 (inclusive) in `valid`, and places other finite values in `outliers`; nonnumeric values are skipped. The component then converts both collections to display units. **Neither `bodyWeight` nor `bodyWeightOutliers` is rendered in the current JSX**, so this file does not show weight trends or an outlier warning.
+- **Dominant expense category:** `getDominantLabel(items, 'name', 'amount')` returns the name with greatest numeric amount, or `null` for an empty list. The chart card uses it for the largest-category takeaway.
+- **Heatmap alignment:** `getHabitHeatmapCells(days)` prepends blank, aria-hidden padding cells equal to the UTC weekday index of the first day (`Sunday = 0`), followed by the original days marked as real cells.
+- `displayBodyMeasurement`, `displayBodyWeight`, `formatPeriodLabel`, `getDominantLabel`, `getHabitHeatmapCells`, `getPlausibleBodyWeightRows`, `hasPositiveValue`, and `sumValues` are imported from `dashboardAnalytics.js`. Their focused tests are in `client/tests/dashboardAnalytics.test.js`; these helpers are not used by other source files at present.
+
+##### `ChartCard` behavior and chart visibility
+
+`ChartCard` in `client/src/features/dashboard/ChartCard.jsx` is used by this analytics component only. Props are `title`, `unit`, `takeaway`, boolean-like `empty`, optional `emptyMessage`/`emptyDescription`, `actionLabel`, `actionTo`, `className`, and chart `children`. It always shows the card, title, and unit. When `empty` is truthy it replaces children with an icon, default message (“There is no data in this period yet.”), default description (“Add a first entry to start seeing progress here.”), and a React Router `Link` only when both `actionTo` and `actionLabel` are truthy. Icon selection is based on lowercased title substrings (finance, fitness, habit, task/quest, XP, journal/mood; otherwise note). When non-empty, it shows children and shows `takeaway` if truthy. It has no internal loading/error handling.
+
+| Section/card | Visibility condition | Empty condition and action |
+|---|---|---|
+| Money & savings → Expenses by category | `charts.finance` is truthy (the service returns `null` when finance is disabled). | `categories.length === 0`; link to `/app/finance` (“Add an expense”). Non-empty takeaway names the largest category. |
+| Fitness & body → Workouts completed | `charts.fitness` is truthy. | No positive workout value; link to `/app/fitness` (“Log a workout”). Bars use `workoutsByPeriod`. |
+| Fitness & body → Body measurements | `charts.fitness` is truthy. | No row has at least one finite converted chest/waist/hips/arms/legs value; link to `/app/fitness` (“Record measurements”). Weight is not plotted here. |
+| Habits → Habit consistency | `charts.habits` is truthy. | `daysWithLogs` is falsy; link to `/app/habits` (“Log a habit”). Donut compares days with logs to days without logs. |
+| Habits → Daily habit activity | `charts.habits` is truthy. | Same `daysWithLogs` check; link to `/app/habits` (“Log a habit”). Heatmap takeaway counts days where `count > 0`. |
+| Tasks & quests → Task status | The section appears if either tasks or quests is truthy; task card appears only if `charts.tasks` is truthy. | Sum of status values is zero; link to `/app/tasks` (“Create a task”). |
+| Tasks & quests → Today’s quests | Same section condition; quest card appears only if `charts.quests` is truthy. | Sum of today's status values is zero; link to `/app/quests` (“View quests”). |
+| Experience → XP earned | Always rendered because service always returns `charts.xp`. | No positive `earnedByPeriod` value; link to `/app/quests` (“View quests”). |
+
+The finance heading says “Money & savings”, but the rendered card is only Expenses by category. `cashFlow`, computed `income`/`expenses`, `savingsGoals`, and the `SavingsProgress` helper are not rendered. Likewise task/quest `completedByPeriod`, computed `completedTasks`/`completedQuests`, quest historical series, journal `moods`/entry count, notes count, and prepared body-weight series/outliers are not shown by this component. These are response data or local calculations, not visible charts.
+
+`ChartCard` uses `Link` from `react-router-dom` for client-side navigation and the shared `Card` from `client/src/Components/Card.jsx` for its shell. These actions have no chart click-to-filter/drilldown handlers. Recharts exposes its built-in tooltip/legend interactions. Heatmap cells expose title/ARIA labels, but no click action. The component's module-local chart primitives are not reused elsewhere. `ChartCard` itself is not used outside `DashboardAnalyticsCharts.jsx` in the current client source; `BodyMetricsView.jsx` has a separate `MetricTrendChart`, not this component.
+
+##### Loading, error, success, and malformed data behavior
+
+- **Loading:** handled by `Dashboard.jsx`, not by the chart module. While the analytics query is pending, the page shows a summary skeleton and `AnalyticsSkeleton`; the lazy import also uses `AnalyticsSkeleton` as its `Suspense` fallback.
+- **Error:** handled by `Dashboard.jsx`. A query error or missing `data` displays `getApiErrorMessage(...)` and a Retry button that calls `refetch()`. The chart component has no error boundary, retry, or error state. A separate active-workout query has its own “checking” and retry/error card, unrelated to chart rendering.
+- **Success:** once analytics data exists, `Dashboard` renders `TodaySummary` and then the chart component. There is no separate success banner.
+- **Empty module/series:** disabled module chart sections are omitted because their `charts.<module>` value is `null`. Enabled modules with empty/zero series still show their section and `ChartCard` empty state. The XP section always exists and can be empty.
+- **Missing/null values:** service code normalizes aggregate results to empty arrays/zero values and body metric fields to `null`; client expressions also default several optional arrays (for example `charts.finance?.expensesByCategory || []`, `charts.fitness?.bodyMetrics || []`). Body measurement conversion rejects null/non-finite values, and measurement lines omit keys without finite values. Tooltip returns nothing without active payload. Number helpers display nonnumeric values as zero when passed to formatting/summing.
+- **Contract assumptions:** there is no runtime schema validation in `DashboardAnalyticsCharts`. It directly destructures `data.charts` and `data.range`, and assumes required nested structures such as `charts.xp.earnedByPeriod`, `charts.tasks.status`, `charts.quests.todayStatus`, and `charts.habits.dailyConsistency` have their service-defined arrays. Missing `data`, `range`, `charts.xp`, or malformed nested arrays can throw; optional chaining on some module reads does not make the entire prop optional. The documented API/controller/service path is what guarantees this contract.
+
+##### Example: response row to displayed output
+
+Given a finance category response row `{ name: 'Food', amount: 100, color: '#123456' }`, the renderer maps it to `{ name: 'Food', value: 100, color: '#123456' }` for `Pie`/`Cell`; the hover value is formatted as INR. A category list whose largest `amount` is `100` gets the takeaway “Food is your largest spending category.” Given a body-metric row `{ key: '2026-12-24', weight: 72, waist: 80, chest: null, hips: null, arms: null, legs: null }` and metric units, waist remains `80`, the other absent measurements become `null`, and only a Waist line is included. With imperial units, the displayed waist is `31.5 in`. The `72 kg` weight conversion is calculated as `158.7 lb` but the current dashboard JSX does not render that converted weight series.
 - PWA installation uses the browser-native prompt when `beforeinstallprompt` is available. Settings otherwise reveals platform install instructions and reports an installed standalone app.
 - Account deletion depends on MongoDB transaction support (replica set or Atlas). The stored timezone is not currently used to compute per-user day boundaries.
 
@@ -529,7 +691,7 @@ This checklist records an earlier stabilization pass; use the current baseline i
 
 ## 17. Current feature notes
 
-- The current startup flow shows the animated Shreeva splash until auth initialization finishes and at least three seconds elapse. After the gate, `/` renders the responsive mobile/desktop landing page; the public route sends an already-authenticated user to `/app/dashboard`.
+- The startup flow shows the animated Shreeva splash until auth initialization finishes and at least three seconds elapse. After the gate, `/` routes authenticated users to `/app/dashboard` and unauthenticated users to `/login`; no public marketing landing page remains.
 - The PWA manifest starts at `/`. The startup gate is global in `App.jsx`, so it runs on direct PWA launches and other routes.
 - Settings keeps general preferences visible on the page and module visibility in a dialog. Its app-install action uses a native prompt when available and browser instructions otherwise.
 - The Daily Quests failure caused by the template `key`/model `questKey` mismatch has a regression test. The complete backend test suite passed after the fix.
