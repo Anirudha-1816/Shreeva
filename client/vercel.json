@@ -9,6 +9,10 @@
       "destination": "https://shreeva-2.onrender.com/api/health"
     },
     {
+      "source": "/api/(.*)",
+      "destination": "https://shreeva-2.onrender.com/api/$1"
+    },
+    {
       "source": "/(.*)",
       "destination": "/index.html"
     }
