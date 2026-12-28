@@ -1,4 +1,11 @@
+feat: enhance dashboard analytics and modernize PWA experience
 
-
-
-
+- Add interactive dashboard analytics charts and reusable chart components
+- Implement dashboard analytics data processing and date-range validations
+- Improve dashboard API endpoints, services, and quest statistics
+- Add timezone-aware date handling and date-range calculations
+- Add comprehensive frontend and backend tests for dashboard analytics and date utilities
+- Refactor landing page components and remove obsolete landing page implementation
+- Update dashboard UI, shared button components, and global styling
+- Improve PWA configuration, Vite setup, and application routing
+- Update project documentation, progress tracking, and dependencies

@@ -1,8 +1,12 @@
 {
   "rewrites": [
     {
-      "source": "/api/(.*)",
-      "destination": "https://shreeva-2.onrender.com/api/$1"
+      "source": "/api/v1/(.*)",
+      "destination": "https://shreeva-2.onrender.com/api/v1/$1"
+    },
+    {
+      "source": "/api/health",
+      "destination": "https://shreeva-2.onrender.com/api/health"
     },
     {
       "source": "/(.*)",

@@ -94,7 +94,7 @@ app.use('/api/v1/dashboard', dashboardRoutes);
 app.use('/api/v1/push-reminders', pushReminderRoutes);
 
 app.use('/api', (req, res, next) => {
-  next(new ApiError(404, 'API endpoint not found'));
+  next(new ApiError(404, 'Something went wrong. Try again later or contact support if the issue persists.'));
 });
 
 app.use(errorHandler);
