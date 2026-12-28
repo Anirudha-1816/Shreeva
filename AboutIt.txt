@@ -8,7 +8,10 @@ feat: enhance dashboard analytics and modernize PWA experience
 - Refactor landing page components and remove obsolete landing page implementation
 - Update dashboard UI, shared button components, and global styling
 - Improve PWA configuration, Vite setup, and application routing
+
 - Update project documentation, progress tracking, and dependencies
 
+
+feat(dashboard): replace date range tabs with compact dropdown
 
 checking a run test 

@@ -14,7 +14,7 @@ Shreeva is under active development. Feature code and passing unit tests do not 
 - **XP idempotency:** Concurrent duplicate awards for one reference return the existing event instead of applying XP twice.
 - **Settings:** Profile management, general preferences on the Settings page, module visibility in a dialog, and account deletion/export workflows.
 - **PWA:** Workbox app-shell support, user-controlled service-worker updates, and an installation action with browser instructions when the native prompt is unavailable.
-- **Push reminders (under development):** Authenticated subscription management, VAPID support, push handling in the existing worker, and a 12:30 PM Asia/Kolkata scheduler are implemented. Production VAPID configuration and live end-to-end delivery still need to be verified.
+
 - **Body metrics:** Unit-aware tracking, progress views, editable measurements, and optional private photos through authenticated endpoints.
 - **Dashboard analytics:** Protected range-filtered aggregations back the responsive dashboard summary and Recharts visualizations for tasks, quests, XP, finance, habits, fitness metrics, journal mood counts, and notes. Charts are lazy-loaded, timezone-aware, and omit disabled modules.
 - **Dashboard premium UI:** The dashboard now groups analytics into Today, finance, fitness, habits, tasks/quests, XP, and reflection sections. It has a stronger XP/level focal area, contextual empty states with icons/actions, improved chart cards and section spacing, and responsive mobile/tablet/desktop layouts. Implausible stored weight entries are identified for review in the Fitness page instead of changing or deleting the existing record.

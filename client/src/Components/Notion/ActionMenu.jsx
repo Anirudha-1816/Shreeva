@@ -28,6 +28,7 @@ export function ActionMenu({
   disabled = false,
   className = '',
   triggerClassName = '',
+  menuClassName = '',
 }) {
   const reducedMotion = useReducedMotion();
   const rootRef = useRef(null);
@@ -114,7 +115,7 @@ export function ActionMenu({
             exit={{ opacity: 0, y: reducedMotion ? 0 : -2, scale: reducedMotion ? 1 : 0.98 }}
             transition={{ duration: reducedMotion ? 0 : 0.12 }}
             onKeyDown={handleMenuKeyDown}
-            className={`absolute top-full z-50 mt-1 min-w-48 rounded-[var(--radius-popover)] border border-[var(--color-line)] bg-[var(--color-popover)] p-1 shadow-xl ${
+            className={`absolute top-full z-50 mt-1 min-w-48 rounded-[var(--radius-popover)] border border-[var(--color-line)] bg-[var(--color-popover)] p-1 shadow-xl ${menuClassName} ${
               align === 'left' ? 'left-0' : 'right-0'
             }`}
           >

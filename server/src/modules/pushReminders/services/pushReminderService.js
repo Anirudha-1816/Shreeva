@@ -6,8 +6,8 @@ import { PushSubscription } from '../models/pushSubscription.model.js';
 import { getIndiaDateKey } from '../utils/indiaDate.js';
 
 const reminderPayload = JSON.stringify({
-  title: 'Your daily logs are waiting! 🔔',
-  body: 'Your logs are waiting for you. Take a moment to update your daily activities in Shreeva!',
+  title: 'Shreeva! 🔔',
+  body: "Your day isn't complete until you check in .Discipline is built through consistency. Let's build it together!",
   url: '/app/dashboard',
 });
 

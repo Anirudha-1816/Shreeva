@@ -98,9 +98,8 @@ export default function DailyReminderSettings() {
         <div className="max-w-xl">
           <h2 className="text-sm font-semibold text-[var(--color-text)]">Daily login reminder</h2>
           <p className="mt-1 text-sm text-[var(--color-muted)]">
-            Get one reminder each day at 12:30 PM India time to update your Shreeva logs.
+            Get one reminder each day !
           </p>
-          <p className="mt-1 text-xs font-medium text-red-500">Under development</p>
           {!supported && (
             <p className="mt-2 text-sm text-[var(--color-muted)]">
               Push notifications are not supported by this browser.

@@ -402,34 +402,40 @@ textarea {
 }
 
 .app-dashboard-range {
-  display: flex;
-  flex: 0 0 auto;
-  gap: 3px;
   margin: 0 0 0 auto;
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius-control);
-  padding: 3px;
 }
 
-.app-dashboard-range button {
-  min-height: 34px;
-  border: 0;
-  border-radius: 4px;
-  background: transparent;
+.app-dashboard-range-trigger {
+  width: 112px;
+  height: 32px !important;
+  justify-content: space-between;
+  gap: 8px;
+  border-color: var(--color-line) !important;
+  background: var(--color-surface);
   padding: 0 10px;
   color: var(--color-muted);
-  cursor: pointer;
   font-size: 12px;
   white-space: nowrap;
 }
 
-.app-dashboard-range button[aria-pressed="true"] {
-  background: var(--color-active);
+.app-dashboard-range-trigger:hover {
+  background: var(--color-hover) !important;
   color: var(--color-text);
 }
 
-.app-dashboard-range button:hover {
-  color: var(--color-text);
+.app-dashboard-range-menu {
+  min-width: 112px;
+  box-shadow: 0 8px 24px color-mix(in srgb, var(--color-ink) 14%, transparent);
+}
+
+.app-dashboard-range-menu [role="menuitem"] {
+  min-height: 36px;
+  padding: 6px 8px;
+  font-size: 12px;
+}
+
+.app-dashboard-range-menu [role="menuitem"] [aria-hidden="true"] {
+  color: var(--color-accent);
 }
 
 .app-analytics-card {
@@ -750,15 +756,17 @@ textarea {
   }
 
   .app-dashboard-range {
-    width: 100%;
-    margin: 3px 0 0;
-    justify-content: space-between;
+    margin: 3px 0 0 auto;
   }
 
-  .app-dashboard-range button {
-    flex: 1 1 0;
-    padding: 0 5px;
-    font-size: 11px;
+  .app-dashboard-range-trigger {
+    width: 112px;
+    height: 40px !important;
+    font-size: 12px;
+  }
+
+  .app-dashboard-range-menu [role="menuitem"] {
+    min-height: 40px;
   }
 
   .app-dashboard-level-ring {

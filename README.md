@@ -20,7 +20,6 @@ Shreeva is a MERN Progressive Web App for tracking daily activities, personal go
 - **Reviews**: Daily and weekly reflection with XP rewards
 - **Gamification**: XP system, levels, streaks, achievements, leaderboards
 - **Settings**: Profile, general preferences, module visibility, PWA installation, and reminder opt-in
-- **Daily reminders (under development)**: Optional push notification at 12:30 PM Asia/Kolkata to update daily logs
 
 ## Tech Stack
 

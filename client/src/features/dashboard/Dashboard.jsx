@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { dashboardApi, fitnessApi } from '../../api';
 import { getApiErrorMessage } from '../../api/response';
 import { Card } from '../../Components/Card';
+import { ActionMenu } from '../../Components/Notion/ActionMenu';
 
 const DashboardAnalyticsCharts = lazy(() => import('./DashboardAnalyticsCharts'));
 
@@ -116,20 +117,38 @@ function TodaySummary({ today, leaderboardEnabled }) {
 }
 
 function RangeSelector({ value, onChange }) {
+  const selectedRange = ranges.find((range) => range.value === value) || ranges[1];
+  const CheckIcon = () => (
+    <svg aria-hidden="true" viewBox="0 0 16 16" className="h-3.5 w-3.5" fill="none">
+      <path d="m3.5 8 3 3 6-6" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+  const ChevronIcon = () => (
+    <svg aria-hidden="true" viewBox="0 0 16 16" className="h-3.5 w-3.5" fill="none">
+      <path d="m4 6 4 4 4-4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+
   return (
-    <fieldset className="app-dashboard-range">
-      <legend className="sr-only">Analytics date range</legend>
-      {ranges.map((range) => (
-        <button
-          key={range.value}
-          type="button"
-          aria-pressed={value === range.value}
-          onClick={() => onChange(range.value)}
-        >
-          {range.label}
-        </button>
-      ))}
-    </fieldset>
+    <ActionMenu
+      align="right"
+      triggerLabel="Date range"
+      triggerClassName="app-dashboard-range-trigger"
+      menuClassName="app-dashboard-range-menu"
+      className="app-dashboard-range"
+      trigger={(
+        <>
+          <span>{selectedRange.label}</span>
+          <ChevronIcon />
+        </>
+      )}
+      items={ranges.map((range) => ({
+        id: range.value,
+        label: range.label,
+        icon: range.value === value ? <CheckIcon /> : <span aria-hidden="true" className="h-3.5 w-3.5" />,
+        onSelect: () => onChange(range.value),
+      }))}
+    />
   );
 }
 
