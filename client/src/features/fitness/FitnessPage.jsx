@@ -304,6 +304,7 @@ export default function FitnessPage() {
         title="Delete your Fitness progress?"
         message="This permanently deletes all workout logs, skipped-day and skipped-exercise records, and body-weight entries. Your training plans and earned XP will remain."
         confirmText="Delete progress"
+        loadingText="Deleting..."
         onConfirm={() => deleteProgressMutation.mutate()}
         onCancel={() => setConfirmDeleteProgress(false)}
         loading={deleteProgressMutation.isPending}

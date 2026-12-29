@@ -34,7 +34,7 @@ function TimeIcon({ tone }) {
   );
 }
 
-export function TaskTimeLeft({ task, active = true }) {
+export function TaskTimeLeft({ task, active = true, compact = false }) {
   const [now, setNow] = useState(() => new Date());
 
   useEffect(() => {
@@ -45,6 +45,8 @@ export function TaskTimeLeft({ task, active = true }) {
   }, [active, task?._id, task?.dueDate, task?.dueTime, task?.status]);
 
   const result = calculateTaskTimeLeft(task, now);
+  if (compact && result.state === 'none') return null;
+
   const toneClasses = {
     success: 'border-[var(--color-success)]/20 bg-[var(--color-success)]/10 text-[var(--color-success)]',
     warning: 'border-[var(--color-warning)]/25 bg-[var(--color-warning)]/10 text-[var(--color-warning)]',
@@ -60,17 +62,21 @@ export function TaskTimeLeft({ task, active = true }) {
 
   return (
     <section
-      className={`rounded-[var(--radius-card)] border p-4 ${toneClasses[result.tone]}`}
+      className={compact
+        ? `inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-full border px-2 py-1 text-xs ${toneClasses[result.tone]}`
+        : `rounded-[var(--radius-card)] border p-4 ${toneClasses[result.tone]}`}
       aria-label={`Time left: ${result.label}`}
     >
       <div className="flex items-center gap-2">
         <span className="shrink-0"><TimeIcon tone={result.tone} /></span>
-        <strong className="text-xl font-semibold leading-tight sm:text-2xl">{result.label}</strong>
+        <strong className={compact ? 'whitespace-nowrap text-xs font-medium leading-tight' : 'text-xl font-semibold leading-tight sm:text-2xl'}>
+          {result.label}
+        </strong>
       </div>
-      {result.state !== 'none' && (
+      {!compact && result.state !== 'none' && (
         <p className="mt-1.5 text-sm opacity-90">{result.subtitle}</p>
       )}
-      {result.state === 'active' && (
+      {!compact && result.state === 'active' && (
         <div
           className="mt-4 h-1.5 overflow-hidden rounded-full bg-[var(--color-line)]"
           role="progressbar"

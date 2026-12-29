@@ -382,6 +382,7 @@ export default function HabitsPage() {
         title="Delete habit?"
         message={`Delete "${habitToDelete?.name}" and its history? This action cannot be undone.`}
         confirmText="Delete"
+        loadingText="Deleting..."
         onConfirm={() => deleteMutation.mutate(habitToDelete._id)}
         onCancel={() => setHabitToDelete(null)}
         loading={deleteMutation.isPending}

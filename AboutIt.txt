@@ -15,3 +15,14 @@ feat: enhance dashboard analytics and modernize PWA experience
 feat(dashboard): replace date range tabs with compact dropdown
 
 checking a run test 
+
+
+-m 'feat(tasks): add task detail routes and owner-scoped fetching
+
+-m 'feat(tasks): add task countdown and deadline progress UI
+
+-m 'feat(auth): strengthen signup validation and password rules
+
+-m 'fix(ui): improve dialog focus, modal presentation, and scroll locking
+
+-m 'test: cover task countdown and owner-scoped task reads

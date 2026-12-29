@@ -327,6 +327,7 @@ export default function SettingsPage() {
           setPendingModule(null);
         }}
         loading={toggleModuleMutation.isPending}
+        loadingText="Updating..."
       />
 
       <ConfirmModal
@@ -334,6 +335,7 @@ export default function SettingsPage() {
         title="Delete your account?"
         message="All your data, progress, and achievements will be permanently removed. This action cannot be undone."
         confirmText="Delete Account"
+        loadingText="Deleting..."
         error={deleteAccountMutation.error
           ? getApiErrorMessage(deleteAccountMutation.error, 'Could not delete your account.')
           : ''}

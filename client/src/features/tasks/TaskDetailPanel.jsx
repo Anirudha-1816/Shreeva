@@ -325,14 +325,7 @@ export function TaskDetailPanel({
         ) : mode === 'view' && task ? (
           <div className="space-y-6">
             <header className="flex items-start gap-3">
-              <input
-                type="checkbox"
-                checked={task.status === 'done'}
-                disabled={task.status === 'done' || isCompleting}
-                aria-label={`Complete ${task.title}`}
-                onChange={() => onComplete?.(task._id)}
-                className="mt-1 h-5 w-5 shrink-0 accent-[var(--color-accent)]"
-              />
+      
               <h1 className={`min-w-0 flex-1 break-words text-2xl font-semibold ${task.status === 'done' ? 'text-[var(--color-muted)] line-through' : 'text-[var(--color-text)]'}`}>
                 {task.title}
               </h1>
@@ -340,6 +333,12 @@ export function TaskDetailPanel({
 
             <TaskTimeLeft task={task} active={open && mode === 'view'} />
 
+ <section>
+              <h2 className="mb-2 text-xs font-medium uppercase tracking-wide text-[var(--color-muted)]">Description </h2>
+              <p className="whitespace-pre-wrap text-sm leading-relaxed text-[var(--color-text)]">
+                {task.notes?.trim() || 'Not set'}
+              </p>
+            </section>
             <section aria-label="Task details">
               <div className="grid grid-cols-1 gap-x-6 gap-y-1 sm:grid-cols-2">
                 <div className="flex min-h-11 items-center gap-2 border-b border-[var(--color-line)] py-2">
@@ -399,12 +398,7 @@ export function TaskDetailPanel({
               )}
             </section>
 
-            <section>
-              <h2 className="mb-2 text-xs font-medium uppercase tracking-wide text-[var(--color-muted)]">Description</h2>
-              <p className="whitespace-pre-wrap text-sm leading-relaxed text-[var(--color-text)]">
-                {task.notes?.trim() || 'Not set'}
-              </p>
-            </section>
+           
 
             {task.subtasks?.length > 0 && (
               <section>

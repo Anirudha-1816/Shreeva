@@ -18,6 +18,7 @@ import {
   TableHeader,
 } from '../../Components/Notion';
 import { TaskDetailPanel } from './TaskDetailPanel';
+import { TaskTimeLeft } from './TaskTimeLeft.jsx';
 
 const filters = ['today', 'all', 'overdue', 'todo', 'in_progress', 'done'];
 const priorityOptions = [
@@ -189,6 +190,7 @@ function TaskPropertyEditor({
               placeholder={mode === 'tags' ? 'Separate tags with commas' : placeholder}
               className="w-full rounded-[var(--radius-control)] border border-[var(--color-line)] bg-[var(--color-surface)] px-2.5 py-2 text-sm text-[var(--color-text)] placeholder:text-[var(--color-faint)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--color-accent)]"
             />
+            
           )}
           {errorMessage && <p role="alert" className="text-xs text-[var(--color-danger)]">{errorMessage}</p>}
           <div className="flex justify-end gap-2">
@@ -362,16 +364,7 @@ export default function TasksPage() {
         className="group h-[46px] border-b border-[var(--color-line)] transition-colors hover:bg-[var(--color-hover)] motion-reduce:transition-none"
       >
         <td className="w-10 px-3 py-1.5">
-          <motion.input
-            type="checkbox"
-            checked={task.status === 'done'}
-            disabled={task.status === 'done' || completeMutation.isPending}
-            aria-label={`Complete ${task.title}`}
-            onChange={() => completeMutation.mutate(task._id)}
-            animate={task.status === 'done' && !reducedMotion ? { scale: [1, 1.16, 1] } : { scale: 1 }}
-            transition={{ duration: reducedMotion ? 0 : 0.18 }}
-            className="h-4 w-4 cursor-pointer accent-[var(--color-accent)] disabled:cursor-not-allowed"
-          />
+          <h1></h1>
         </td>
         <td className="min-w-[220px] px-3 py-1.5">
           <div className="flex items-center gap-2">
@@ -434,16 +427,19 @@ export default function TasksPage() {
           />
         </td>
         <td className="whitespace-nowrap px-1 py-1.5">
-          <TaskPropertyEditor
-            label="Due date"
-            value={task.dueDate}
-            mode="date"
-            placeholder="Set date"
-            icon={CalendarIcon}
-            ariaLabel={`Edit due date for ${task.title}`}
-            onSave={(dueDate) => updateMutation.mutateAsync({ id: task._id, data: { dueDate } })}
-            onError={(mutationError) => showToast(getApiErrorMessage(mutationError, 'Could not update due date.'))}
-          />
+          <div className="flex items-center gap-2">
+            <TaskPropertyEditor
+              label="Due date"
+              value={task.dueDate}
+              mode="date"
+              placeholder="Set date"
+              icon={CalendarIcon}
+              ariaLabel={`Edit due date for ${task.title}`}
+              onSave={(dueDate) => updateMutation.mutateAsync({ id: task._id, data: { dueDate } })}
+              onError={(mutationError) => showToast(getApiErrorMessage(mutationError, 'Could not update due date.'))}
+            />
+            <TaskTimeLeft task={task} compact />
+          </div>
         </td>
         <td className="w-10 px-2 py-1.5 text-right">
           <RowMenu
@@ -605,6 +601,7 @@ export default function TasksPage() {
               <span className="rounded-full bg-[var(--color-surface-2)] px-2.5 py-1 text-[var(--color-muted)]">
                 Due · {task.dueDate ? new Date(task.dueDate).toLocaleDateString() : 'Not set'}
               </span>
+              <TaskTimeLeft task={task} compact />
             </div>
           </article>
         ))}
@@ -684,6 +681,7 @@ export default function TasksPage() {
         title="Delete task?"
         message={`Delete "${taskToDelete?.title}"? This action cannot be undone.`}
         confirmText="Delete"
+        loadingText="Deleting..."
         onConfirm={() => deleteMutation.mutate(taskToDelete._id)}
         onCancel={() => setTaskToDelete(null)}
         loading={deleteMutation.isPending}

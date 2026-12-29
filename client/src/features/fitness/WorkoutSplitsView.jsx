@@ -288,6 +288,7 @@ export default function WorkoutSplitsView() {
             ? `Set “${activationTarget.name}” as your active plan?${activePlan && activationTarget.id !== activePlan._id ? ` This will replace “${activePlan.name}”.` : ''}`
             : ''}
           confirmText="Change plan"
+          loadingText="Updating..."
           onConfirm={confirmPlanChange}
           onCancel={() => setActivationTarget(null)}
           loading={usePredefinedMutation.isPending}
@@ -538,6 +539,7 @@ export default function WorkoutSplitsView() {
         title="Delete this training plan?"
         message={deleteTarget ? `“${deleteTarget.name}” will be permanently deleted. This cannot be undone.` : ''}
         confirmText="Delete plan"
+        loadingText="Deleting..."
         onConfirm={() => deleteSplitMutation.mutate(deleteTarget._id)}
         onCancel={() => setDeleteTarget(null)}
         loading={deleteSplitMutation.isPending}
@@ -549,6 +551,7 @@ export default function WorkoutSplitsView() {
           ? `Set “${activationTarget.name}” as your active plan?${activePlan && activationTarget.id !== activePlan._id ? ` This will replace “${activePlan.name}”.` : ''}`
           : ''}
         confirmText="Change plan"
+        loadingText="Updating..."
         onConfirm={confirmPlanChange}
         onCancel={() => setActivationTarget(null)}
         loading={usePredefinedMutation.isPending || setActiveMutation.isPending}

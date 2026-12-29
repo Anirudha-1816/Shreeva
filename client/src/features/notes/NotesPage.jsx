@@ -338,6 +338,7 @@ export default function NotesPage() {
         title="Delete note?"
         message={`Delete "${noteToDelete?.title || 'Untitled'}"? This action cannot be undone.`}
         confirmText="Delete"
+        loadingText="Deleting..."
         onConfirm={() => deleteMutation.mutate(noteToDelete._id)}
         onCancel={() => setNoteToDelete(null)}
         loading={deleteMutation.isPending}

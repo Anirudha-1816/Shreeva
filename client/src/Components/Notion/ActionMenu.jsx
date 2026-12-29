@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { Button } from '../Button';
 
@@ -36,6 +37,7 @@ export function ActionMenu({
   const menuRef = useRef(null);
   const itemRefs = useRef([]);
   const [isOpen, setIsOpen] = useState(false);
+  const [position, setPosition] = useState(null);
 
   const closeMenu = ({ restoreFocus = false } = {}) => {
     setIsOpen(false);
@@ -49,7 +51,12 @@ export function ActionMenu({
       itemRefs.current.find((item) => item && !item.disabled)?.focus();
     });
     const handlePointerDown = (event) => {
-      if (!rootRef.current?.contains(event.target)) closeMenu();
+      if (
+        !rootRef.current?.contains(event.target)
+        && !menuRef.current?.contains(event.target)
+      ) {
+        closeMenu();
+      }
     };
     const handleKeyDown = (event) => {
       if (event.key === 'Escape') {
@@ -66,6 +73,44 @@ export function ActionMenu({
       window.removeEventListener('keydown', handleKeyDown);
     };
   }, [isOpen]);
+
+  useLayoutEffect(() => {
+    if (!isOpen) {
+      setPosition(null);
+      return undefined;
+    }
+
+    const updatePosition = () => {
+      const trigger = triggerRef.current;
+      const menu = menuRef.current;
+      if (!trigger || !menu) return;
+
+      const triggerRect = trigger.getBoundingClientRect();
+      const menuRect = menu.getBoundingClientRect();
+      const margin = 8;
+      const maxLeft = Math.max(margin, window.innerWidth - menuRect.width - margin);
+      const left = Math.max(
+        margin,
+        Math.min(
+          align === 'left' ? triggerRect.left : triggerRect.right - menuRect.width,
+          maxLeft
+        )
+      );
+      const top = triggerRect.bottom + menuRect.height + margin <= window.innerHeight
+        ? triggerRect.bottom + 4
+        : Math.max(margin, triggerRect.top - menuRect.height - 4);
+
+      setPosition({ left, top });
+    };
+
+    updatePosition();
+    window.addEventListener('resize', updatePosition);
+    window.addEventListener('scroll', updatePosition, true);
+    return () => {
+      window.removeEventListener('resize', updatePosition);
+      window.removeEventListener('scroll', updatePosition, true);
+    };
+  }, [align, isOpen]);
 
   const handleMenuKeyDown = (event) => {
     const enabledItems = itemRefs.current.filter((item) => item && !item.disabled);
@@ -99,48 +144,61 @@ export function ActionMenu({
           }
         }}
         onBlur={(event) => {
-          if (event.relatedTarget && !rootRef.current?.contains(event.relatedTarget)) closeMenu();
+          if (
+            event.relatedTarget
+            && !rootRef.current?.contains(event.relatedTarget)
+            && !menuRef.current?.contains(event.relatedTarget)
+          ) {
+            closeMenu();
+          }
         }}
         className={`inline-flex h-8 min-w-8 items-center justify-center rounded-[var(--radius-control)] border border-transparent text-[var(--color-muted)] transition-colors hover:border-[var(--color-line)] hover:bg-[var(--color-hover)] hover:text-[var(--color-text)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--color-accent)] disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none ${triggerClassName}`}
       >
         {trigger || <MoreIcon />}
       </button>
-      <AnimatePresence>
-        {isOpen && (
-          <motion.div
-            ref={menuRef}
-            role="menu"
-            initial={{ opacity: 0, y: reducedMotion ? 0 : -3, scale: reducedMotion ? 1 : 0.98 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: reducedMotion ? 0 : -2, scale: reducedMotion ? 1 : 0.98 }}
-            transition={{ duration: reducedMotion ? 0 : 0.12 }}
-            onKeyDown={handleMenuKeyDown}
-            className={`absolute top-full z-50 mt-1 min-w-48 rounded-[var(--radius-popover)] border border-[var(--color-line)] bg-[var(--color-popover)] p-1 shadow-xl ${menuClassName} ${
-              align === 'left' ? 'left-0' : 'right-0'
-            }`}
-          >
-            {items.map((item, index) => (
-              <button
-                key={item.id || item.label}
-                ref={(element) => { itemRefs.current[index] = element; }}
-                type="button"
-                role="menuitem"
-                disabled={item.disabled}
-                onClick={() => {
-                  closeMenu();
-                  item.onSelect?.();
-                }}
-                className={`flex w-full items-center gap-2 rounded-[var(--radius-control)] px-2.5 py-2 text-left text-sm transition-colors hover:bg-[var(--color-hover)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--color-accent)] disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none ${
-                  item.danger ? 'text-[var(--color-danger)]' : 'text-[var(--color-text)]'
-                }`}
-              >
-                {item.icon && <span aria-hidden="true" className="inline-flex h-4 w-4 items-center justify-center">{item.icon}</span>}
-                <span>{item.label}</span>
-              </button>
-            ))}
-          </motion.div>
-        )}
-      </AnimatePresence>
+      {typeof document !== 'undefined' && createPortal(
+        <AnimatePresence>
+          {isOpen && (
+            <motion.div
+              ref={menuRef}
+              role="menu"
+              initial={{ opacity: 0, y: reducedMotion ? 0 : -3, scale: reducedMotion ? 1 : 0.98 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: reducedMotion ? 0 : -2, scale: reducedMotion ? 1 : 0.98 }}
+              transition={{ duration: reducedMotion ? 0 : 0.12 }}
+              onKeyDown={handleMenuKeyDown}
+              style={{
+                position: 'fixed',
+                left: position?.left ?? 8,
+                top: position?.top ?? 8,
+                visibility: position ? 'visible' : 'hidden',
+              }}
+              className={`z-[110] max-h-[min(80vh,36rem)] min-w-48 overflow-auto rounded-[var(--radius-popover)] border border-[var(--color-line)] bg-[var(--color-popover)] p-1 shadow-xl ${menuClassName}`}
+            >
+              {items.map((item, index) => (
+                <button
+                  key={item.id || item.label}
+                  ref={(element) => { itemRefs.current[index] = element; }}
+                  type="button"
+                  role="menuitem"
+                  disabled={item.disabled}
+                  onClick={() => {
+                    closeMenu();
+                    item.onSelect?.();
+                  }}
+                  className={`flex w-full items-center gap-2 rounded-[var(--radius-control)] px-2.5 py-2 text-left text-sm transition-colors hover:bg-[var(--color-hover)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--color-accent)] disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none ${
+                    item.danger ? 'text-[var(--color-danger)]' : 'text-[var(--color-text)]'
+                  }`}
+                >
+                  {item.icon && <span aria-hidden="true" className="inline-flex h-4 w-4 items-center justify-center">{item.icon}</span>}
+                  <span>{item.label}</span>
+                </button>
+              ))}
+            </motion.div>
+          )}
+        </AnimatePresence>,
+        document.body
+      )}
     </div>
   );
 }

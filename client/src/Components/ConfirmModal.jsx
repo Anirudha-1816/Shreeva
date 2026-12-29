@@ -6,6 +6,7 @@ export function ConfirmModal({
   title,
   message,
   confirmText = 'Confirm',
+  loadingText = 'Processing...',
   cancelText = 'Cancel',
   onConfirm,
   onCancel,
@@ -41,7 +42,7 @@ export function ConfirmModal({
             {cancelText}
           </Button>
           <Button type="button" variant={confirmVariant} disabled={loading} onClick={onConfirm}>
-            {loading ? 'Working...' : confirmText}
+            {loading ? loadingText : confirmText}
           </Button>
         </div>
       </div>

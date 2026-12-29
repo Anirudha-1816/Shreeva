@@ -266,6 +266,7 @@ export default function JournalPage() {
         title="Delete journal entry?"
         message="This entry will be permanently deleted."
         confirmText="Delete"
+        loadingText="Deleting..."
         onConfirm={() => deleteMutation.mutate(entryToDelete._id)}
         onCancel={() => setEntryToDelete(null)}
         loading={deleteMutation.isPending}

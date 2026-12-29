@@ -211,6 +211,7 @@ export default function SmokingPage() {
         title="Reset smoking progress?"
         message="This will remove your smoking profile and logs. This action cannot be undone."
         confirmText="Reset Progress"
+        loadingText="Resetting..."
         onConfirm={() => resetMutation.mutate()}
         onCancel={() => setConfirmReset(false)}
         loading={resetMutation.isPending}

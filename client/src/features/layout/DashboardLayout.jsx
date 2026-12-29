@@ -343,6 +343,7 @@ export default function DashboardLayout() {
         title="Sign out?"
         message="Are you sure you want to sign out?"
         confirmText="Sign Out"
+        loadingText="Signing out..."
         onConfirm={() => logoutMutation.mutate()}
         onCancel={() => setConfirmLogout(false)}
         loading={logoutMutation.isPending}

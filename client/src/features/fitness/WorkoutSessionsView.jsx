@@ -1939,6 +1939,7 @@ export default function WorkoutSessionsView({
         title="Skip this exercise?"
         message={`${skipTarget?.exerciseName || 'This exercise'} will be marked as skipped. Your saved sets in this workout stay together.`}
         confirmText="Skip exercise"
+        loadingText="Skipping..."
         onConfirm={skipExercise}
         onCancel={() => setSkipTarget(null)}
         loading={working === 'skipping-exercise'}

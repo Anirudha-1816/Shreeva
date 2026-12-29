@@ -469,6 +469,7 @@ export default function GoalsPage() {
         title="Delete goal?"
         message={`Delete "${goalToDelete?.title}" and its milestones? This action cannot be undone.`}
         confirmText="Delete"
+        loadingText="Deleting..."
         onConfirm={() => deleteMutation.mutate(goalToDelete._id)}
         onCancel={() => setGoalToDelete(null)}
         loading={deleteMutation.isPending}
