@@ -8,6 +8,7 @@ import {
   createTask,
   deleteSubtask,
   getTask,
+  getTasks,
   normalizeLegacyTasks,
   updateTask,
   updateSubtask,
@@ -117,6 +118,24 @@ test('legacy embedded-subtask tasks are normalized as Complex without deleting s
   assert.ok(migration.update[0].$set.completedAt.$cond);
 });
 
+test('task list sorts completed tasks before in-progress and to-do tasks', async () => {
+  const userId = new mongoose.Types.ObjectId();
+  let sort;
+  const query = {
+    sort(value) { sort = value; return this; },
+    skip() { return this; },
+    limit() { return this; },
+    lean: async () => [],
+  };
+  await withTaskStubs({
+    updateMany: async () => ({ modifiedCount: 0 }),
+    find: () => query,
+  }, async () => {
+    await getTasks(userId, { status: 'all' });
+  });
+  assert.deepEqual(sort, { status: 1, dueDate: 1 });
+});
+
 test('Complex Task reads expose calculated progress and derived completion', async () => {
   const userId = new mongoose.Types.ObjectId();
   const taskId = new mongoose.Types.ObjectId();
@@ -195,25 +214,26 @@ test('Complex Tasks cannot be manually completed or assigned a manual status', a
   });
 });
 
-test('Normal Task can be reopened and clears its completion timestamp', async () => {
+test('completed Normal Tasks cannot be reopened', async () => {
   const userId = new mongoose.Types.ObjectId();
   const taskId = new mongoose.Types.ObjectId();
-  let update;
+  let updateAttempted = false;
   await withTaskStubs({
     updateMany: async () => ({ modifiedCount: 0 }),
     findOne: async () => ({ _id: taskId, taskType: 'normal', subtasks: [], status: 'done' }),
-    findOneAndUpdate: async (_filter, updateDocument) => {
-      update = updateDocument;
-      return { _id: taskId, taskType: 'normal', status: 'todo', completedAt: null };
+    findOneAndUpdate: async () => {
+      updateAttempted = true;
     },
   }, async () => {
-    const reopened = await updateTask(userId, taskId, { status: 'todo' });
-    assert.equal(update.completedAt, null);
-    assert.equal(reopened.status, 'todo');
+    await assert.rejects(
+      updateTask(userId, taskId, { status: 'todo' }),
+      (error) => error.statusCode === 400
+    );
+    assert.equal(updateAttempted, false);
   });
 });
 
-test('subtask completion and reopening use owner-scoped atomic array updates', async () => {
+test('completed subtasks cannot be reopened', async () => {
   const userId = new mongoose.Types.ObjectId();
   const taskId = new mongoose.Types.ObjectId();
   const subtaskId = new mongoose.Types.ObjectId();
@@ -252,10 +272,40 @@ test('subtask completion and reopening use owner-scoped atomic array updates', a
     assert.equal(setFields.completed, true);
     assert.ok(setFields.completedAt instanceof Date);
 
-    await updateSubtask(userId, taskId, subtaskId, { completed: false });
-    const reopenedFields = calls[1].pipeline[0].$set.subtasks.$map.in.$cond[1].$mergeObjects[1].$literal;
-    assert.equal(reopenedFields.completed, false);
-    assert.equal(reopenedFields.completedAt, null);
+    parent.subtasks[0].completed = true;
+    await assert.rejects(
+      updateSubtask(userId, taskId, subtaskId, { completed: false }),
+      (error) => error.statusCode === 400
+    );
+    assert.equal(calls.length, 1);
+  });
+});
+
+test('completed Complex Tasks cannot gain or lose subtasks', async () => {
+  const userId = new mongoose.Types.ObjectId();
+  const taskId = new mongoose.Types.ObjectId();
+  const subtaskId = new mongoose.Types.ObjectId();
+  const parent = {
+    _id: taskId,
+    taskType: 'complex',
+    status: 'done',
+    subtasks: [{ _id: subtaskId, title: 'Done', completed: true }],
+  };
+  let updateAttempted = false;
+  await withTaskStubs({
+    updateMany: async () => ({ modifiedCount: 0 }),
+    findOne: async () => parent,
+    findOneAndUpdate: async () => { updateAttempted = true; },
+  }, async () => {
+    await assert.rejects(
+      addSubtask(userId, taskId, { title: 'New step' }),
+      (error) => error.statusCode === 400
+    );
+    await assert.rejects(
+      deleteSubtask(userId, taskId, subtaskId),
+      (error) => error.statusCode === 400
+    );
+    assert.equal(updateAttempted, false);
   });
 });
 
@@ -267,7 +317,7 @@ test('adding or deleting a subtask uses one atomic parent update and recalculate
   const parent = {
     _id: taskId,
     taskType: 'complex',
-    status: 'done',
+    status: 'todo',
     subtasks: [{ _id: subtaskId, title: 'Old', completed: true }],
   };
   const calls = [];

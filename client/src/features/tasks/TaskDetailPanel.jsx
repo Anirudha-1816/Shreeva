@@ -98,7 +98,7 @@ function createDraft(task, initialTaskType = '') {
     : task?.goalId || '';
   return {
     title: task?.title || '',
-    taskType: task?.taskType || initialTaskType,
+    taskType: task?.taskType || initialTaskType || 'normal',
     notes: task?.notes || '',
     dueDate: formatDateForInput(task?.dueDate),
     dueTime: task?.dueTime || '',
@@ -175,6 +175,7 @@ export function TaskDetailPanel({
   onSave,
   onSaved,
   onToggleCompletion,
+  onRequestSubtaskCompletion,
   onAddSubtask,
   onUpdateSubtask,
   onDeleteSubtask,
@@ -257,11 +258,6 @@ export function TaskDetailPanel({
       setErrorMessage('Task name is required.');
       return;
     }
-    if (isCreate && !draft.taskType) {
-      setErrorMessage('Choose a task type before creating the task.');
-      return;
-    }
-
     try {
       const savedTask = await onSave(makePayload(draft, isCreate ? null : task));
       setErrorMessage('');
@@ -345,14 +341,21 @@ export function TaskDetailPanel({
     }
   };
 
-  const toggleSubtaskCompletion = async (subtask, completed) => {
-    try {
-      await onUpdateSubtask?.(task._id, subtask._id, { completed });
-      setErrorMessage('');
-    } catch (error) {
-      setErrorMessage(getApiErrorMessage(error, 'Could not update this subtask.'));
-      onError?.(error);
-    }
+  const toggleSubtaskCompletion = (subtask, completed) => {
+    if (!completed) return;
+    onRequestSubtaskCompletion?.(subtask, async () => {
+      try {
+        await onUpdateSubtask?.(task._id, subtask._id, { completed: true });
+        setErrorMessage('');
+      } catch (error) {
+        setErrorMessage(getApiErrorMessage(error, 'Could not update this subtask.'));
+        onError?.(error);
+      }
+    });
+  };
+
+  const markTaskCompleted = () => {
+    if (task?.status !== 'done') onToggleCompletion?.(task._id, true);
   };
 
   const goalOptions = Array.isArray(goals) ? goals : (goals.goals || []);
@@ -376,11 +379,11 @@ export function TaskDetailPanel({
     footer = (
       <Button
         type="button"
-        variant={task?.status === 'done' ? 'secondary' : 'primary'}
-        onClick={() => onToggleCompletion?.(task._id, task?.status !== 'done')}
-        disabled={isCompleting}
+        variant="primary"
+        onClick={markTaskCompleted}
+        disabled={task?.status === 'done' || isCompleting}
       >
-        {isCompleting ? 'Updating...' : task?.status === 'done' ? 'Reopen task' : 'Mark as done'}
+        {isCompleting ? 'Updating...' : task?.status === 'done' ? 'Completed' : 'Mark as done'}
       </Button>
     );
   }
@@ -563,8 +566,8 @@ export function TaskDetailPanel({
                             <input
                               type="checkbox"
                               checked={Boolean(subtask.completed)}
-                              disabled={isSubtaskPending}
-                              aria-label={`${subtask.completed ? 'Reopen' : 'Complete'} subtask ${subtask.title}`}
+                              disabled={subtask.completed || isSubtaskPending}
+                              aria-label={`${subtask.completed ? 'Completed' : 'Complete'} subtask ${subtask.title}`}
                               onChange={(event) => toggleSubtaskCompletion(subtask, event.target.checked)}
                               className="h-4 w-4 accent-[var(--color-accent)]"
                             />
@@ -578,7 +581,7 @@ export function TaskDetailPanel({
                             </span>
                             <TaskTimeLeft task={{ ...subtask, status: subtask.completed ? 'done' : 'todo' }} compact />
                             <button type="button" onClick={() => startEditingSubtask(subtask)} className="rounded px-2 py-1 text-xs text-[var(--color-muted)] hover:bg-[var(--color-hover)]">Edit</button>
-                            <button type="button" onClick={() => setSubtaskToDelete(subtask)} className="rounded px-2 py-1 text-xs text-[var(--color-danger)] hover:bg-[var(--color-hover)]">Delete</button>
+                            {task.status !== 'done' && <button type="button" onClick={() => setSubtaskToDelete(subtask)} className="rounded px-2 py-1 text-xs text-[var(--color-danger)] hover:bg-[var(--color-hover)]">Delete</button>}
                           </div>
                         )}
                       </div>
@@ -589,7 +592,7 @@ export function TaskDetailPanel({
                     No subtasks yet. Add one below to start tracking progress.
                   </p>
                 )}
-                <form onSubmit={saveNewSubtask} className="space-y-2 rounded-[var(--radius-control)] bg-[var(--color-surface-2)]/50 p-3">
+                {task.status !== 'done' && <form onSubmit={saveNewSubtask} className="space-y-2 rounded-[var(--radius-control)] bg-[var(--color-surface-2)]/50 p-3">
                   <label className="block text-xs font-medium text-[var(--color-muted)]" htmlFor="new-subtask-title">Add a subtask</label>
                   <input id="new-subtask-title" value={newSubtask.title} onChange={(event) => setNewSubtask((current) => ({ ...current, title: event.target.value }))} placeholder="Subtask name" className={inputClassName} />
                   <input aria-label="New subtask description" value={newSubtask.description} onChange={(event) => setNewSubtask((current) => ({ ...current, description: event.target.value }))} placeholder="Description (optional)" className={inputClassName} />
@@ -602,7 +605,7 @@ export function TaskDetailPanel({
                       {isSubtaskPending ? 'Saving...' : 'Add subtask'}
                     </Button>
                   </div>
-                </form>
+                </form>}
               </section>
             )}
 
@@ -613,40 +616,6 @@ export function TaskDetailPanel({
           </div>
         ) : (
           <form id="task-detail-form" onSubmit={handleSave} className="space-y-6">
-            {isCreate && (
-              <fieldset>
-                <legend className="mb-2 text-sm font-medium text-[var(--color-text)]">Choose a task type</legend>
-                <div className="grid gap-2 sm:grid-cols-2">
-                  {[
-                    ['normal', 'Normal Task', 'Simple task with completion you control.'],
-                    ['complex', 'Complex Task', 'Break it into subtasks with automatic progress.'],
-                  ].map(([value, label, description]) => (
-                    <label
-                      key={value}
-                      className={`flex cursor-pointer gap-3 rounded-[var(--radius-control)] border p-3 ${
-                        draft.taskType === value ? 'border-[var(--color-accent)] bg-[var(--color-accent)]/5' : 'border-[var(--color-line)]'
-                      }`}
-                    >
-                      <input
-                        type="radio"
-                        name="taskType"
-                        value={value}
-                        checked={draft.taskType === value}
-                        onChange={() => updateDraft('taskType', value)}
-                        className="mt-1 h-4 w-4 accent-[var(--color-accent)]"
-                      />
-                      <span>
-                        <span className="block text-sm font-medium text-[var(--color-text)]">{label}</span>
-                        <span className="mt-1 block text-xs text-[var(--color-muted)]">{description}</span>
-                      </span>
-                    </label>
-                  ))}
-                </div>
-              </fieldset>
-            )}
-
-            {(!isCreate || draft.taskType) && (
-              <>
             <input
               ref={titleInputRef}
               autoFocus
@@ -760,8 +729,6 @@ export function TaskDetailPanel({
                 </label>
               </div>
             </section>
-              </>
-            )}
 
             {errorMessage && (
               <p role="alert" className="rounded-[var(--radius-control)] border border-[var(--color-danger)]/40 px-3 py-2 text-sm text-[var(--color-danger)]">

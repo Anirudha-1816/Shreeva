@@ -6,7 +6,7 @@ import * as bodyMetricPhotoService from '../services/bodyMetricPhotoService.js';
 import * as workoutSessionService from '../services/workoutSessionService.js';
 
 export const getExercises = asyncHandler(async (req, res) => {
-  const exercises = await fitnessService.getExercises();
+  const exercises = await fitnessService.getExercises(req.user._id);
   res.json({ success: true, data: exercises });
 });
 

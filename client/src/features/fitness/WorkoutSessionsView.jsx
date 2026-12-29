@@ -16,8 +16,33 @@ import {
   saveWorkoutSessionDraft,
 } from './workoutSessionDraftStore';
 import { hasCompletedWorkoutToday } from './workoutDayStatus';
+import WorkoutExerciseCard from './WorkoutExerciseCard';
+import ExercisePicker from './ExercisePicker';
+import {
+  applyProgressionSuggestion,
+  collectExerciseHistory,
+  getExerciseProgression,
+  getImprovedExerciseNames,
+} from './progression';
+import {
+  getExercisePreferenceKey,
+  loadProgressionPreferences,
+  saveProgressionPreferences,
+} from './progressionPreferences';
 
 const LBS_PER_KG = 2.20462;
+
+const getDefaultWeightStep = (equipment, weightUnit) => {
+  if (weightUnit === 'lbs') return 5;
+  if (equipment === 'barbell') return 2.5;
+  if (equipment === 'dumbbell') return 2;
+  return 5;
+};
+
+const convertWeightStep = (step, fromUnit, toUnit) => {
+  if (!Number.isFinite(step) || step <= 0 || fromUnit === toUnit) return step;
+  return fromUnit === 'lbs' ? step / LBS_PER_KG : step * LBS_PER_KG;
+};
 
 const createSessionId = () => (
   globalThis.crypto?.randomUUID?.()
@@ -55,7 +80,9 @@ const buildLocalSession = ({
       );
       const trackingType = resolveTrackingType(libraryExercise);
       return {
-        ...(libraryExercise?._id ? { exerciseId: libraryExercise._id } : {}),
+        ...(libraryExercise?.customExerciseId
+          ? { customExerciseId: libraryExercise.customExerciseId }
+          : libraryExercise?._id ? { exerciseId: libraryExercise._id } : {}),
         planExerciseIndex,
         exerciseName: plannedExercise.name,
         trackingType,
@@ -245,6 +272,38 @@ export default function WorkoutSessionsView({
   const queryClient = useQueryClient();
   const { user } = useAuth();
   const ownerId = user?._id || user?.id;
+  const [progressionPreferences, setProgressionPreferences] = useState({
+    enabled: true,
+    weightSteps: {},
+  });
+  const [preferencesOwnerId, setPreferencesOwnerId] = useState('');
+  const [preferencesWritable, setPreferencesWritable] = useState(false);
+  const [progressionPreferencesError, setProgressionPreferencesError] = useState('');
+  const [dismissedSuggestions, setDismissedSuggestions] = useState({});
+  const isProgressionEnabled = (
+    preferencesOwnerId === String(ownerId) && progressionPreferences.enabled
+  );
+  useEffect(() => {
+    if (!ownerId) return;
+    try {
+      setProgressionPreferences(loadProgressionPreferences(ownerId));
+      setPreferencesWritable(true);
+      setProgressionPreferencesError('');
+    } catch (error) {
+      setPreferencesWritable(false);
+      setProgressionPreferencesError(error.message || 'Could not load progression preferences.');
+    }
+    setPreferencesOwnerId(String(ownerId));
+  }, [ownerId]);
+  useEffect(() => {
+    if (!ownerId || preferencesOwnerId !== String(ownerId) || !preferencesWritable) return;
+    try {
+      saveProgressionPreferences(ownerId, progressionPreferences);
+      setProgressionPreferencesError('');
+    } catch (error) {
+      setProgressionPreferencesError(error.message || 'Could not save progression preferences.');
+    }
+  }, [ownerId, preferencesOwnerId, preferencesWritable, progressionPreferences]);
   const localQueryKey = useMemo(
     () => ['fitness', 'sessions', 'local-drafts', ownerId],
     [ownerId]
@@ -264,6 +323,7 @@ export default function WorkoutSessionsView({
   const [equipmentFilter, setEquipmentFilter] = useState('all');
   const [finishDialogOpen, setFinishDialogOpen] = useState(false);
   const [skipTarget, setSkipTarget] = useState(null);
+  const [removeTarget, setRemoveTarget] = useState(null);
   const [skipDialogMode, setSkipDialogMode] = useState('');
   const [skipReason, setSkipReason] = useState('');
   const [discardDialogOpen, setDiscardDialogOpen] = useState(false);
@@ -288,12 +348,13 @@ export default function WorkoutSessionsView({
   });
   const draftRef = useRef(null);
   const hydratedRef = useRef(false);
-  const syncRunningRef = useRef(false);
+  const syncPromiseRef = useRef(null);
   const saveTimerRef = useRef(null);
 
   const activeSessionQuery = useQuery({
     queryKey: ['fitness', 'sessions', 'active'],
     queryFn: ({ signal }) => fitnessApi.getActiveWorkoutSession({ signal }),
+    networkMode: 'always',
     enabled: active,
     retry: false,
     refetchOnWindowFocus: true,
@@ -301,6 +362,7 @@ export default function WorkoutSessionsView({
   const localDraftsQuery = useQuery({
     queryKey: localQueryKey,
     queryFn: () => getWorkoutSessionDrafts(ownerId),
+    networkMode: 'always',
     enabled: active && Boolean(ownerId),
     retry: false,
     staleTime: Infinity,
@@ -378,41 +440,52 @@ export default function WorkoutSessionsView({
     legacyWorkoutsQuery.data,
     muscleGroupFilter,
   ]);
-  const previousSetsByExercise = useMemo(() => {
-    const history = [];
-    for (const session of completedSessions) {
-      for (const exercise of session.sessionExercises || []) {
-        history.push({
-          name: exercise.exerciseName,
-          date: new Date(session.endedAt || session.startedAt).getTime(),
-          sets: exercise.sets || [],
-        });
-      }
-    }
-    for (const workout of legacyWorkoutsQuery.data || []) {
-      history.push({
-        name: workout.exerciseName,
-        date: new Date(workout.workoutDate).getTime(),
-        sets: (workout.sets || []).map((set) => ({
-          ...set,
-          weightKg: set.weight === undefined
-            ? undefined
-            : workout.weightUnit === 'lbs' ? set.weight / LBS_PER_KG : set.weight,
-          durationSeconds: set.durationSeconds === undefined && set.duration !== undefined
-            ? Math.round(set.duration * 60)
-            : set.durationSeconds,
-        })),
+  const selectedWeightUnit = draft?.session?.weightUnit || weightUnit;
+  const progressionByExercise = useMemo(() => {
+    const progression = new Map();
+    for (const [index, exercise] of (draft?.session.sessionExercises || []).entries()) {
+      const exerciseInfo = exercises.find((item) => (
+        (exercise.exerciseId && String(item._id) === String(exercise.exerciseId))
+        || (exercise.customExerciseId
+          && String(item.customExerciseId || item._id) === String(exercise.customExerciseId))
+        || item.name?.toLowerCase() === exercise.exerciseName?.toLowerCase()
+      ));
+      const progressionExercise = {
+        ...exercise,
+        equipment: exerciseInfo?.equipment,
+      };
+      const preferenceKey = getExercisePreferenceKey(exercise);
+      const savedStep = progressionPreferences.weightSteps[preferenceKey];
+      const defaultStep = getDefaultWeightStep(exerciseInfo?.equipment, selectedWeightUnit);
+      const weightStep = savedStep
+        ? convertWeightStep(savedStep.value, savedStep.unit, selectedWeightUnit)
+        : defaultStep;
+      const result = getExerciseProgression({
+        exercise: progressionExercise,
+        sessions: completedSessions,
+        legacyWorkouts: legacyWorkoutsQuery.data,
+        weightUnit: selectedWeightUnit,
+        weightStep,
+        targetMinReps: exercise.sets?.[0]?.targetMinReps || 8,
+        targetMaxReps: exercise.sets?.[0]?.targetMaxReps || 12,
+        plannedSets: exercise.sets?.length || 1,
+      });
+      progression.set(index, {
+        ...result,
+        preferenceKey,
+        weightStep,
+        equipment: exerciseInfo?.equipment,
       });
     }
-    history.sort((first, second) => second.date - first.date);
-    const latestByName = new Map();
-    for (const entry of history) {
-      const key = String(entry.name || '').toLowerCase();
-      if (key && !latestByName.has(key)) latestByName.set(key, entry.sets);
-    }
-    return latestByName;
-  }, [completedSessions, legacyWorkoutsQuery.data]);
-  const selectedWeightUnit = draft?.session?.weightUnit || weightUnit;
+    return progression;
+  }, [
+    completedSessions,
+    draft?.session.sessionExercises,
+    exercises,
+    legacyWorkoutsQuery.data,
+    progressionPreferences.weightSteps,
+    selectedWeightUnit,
+  ]);
   const completedSetCount = countCompletedSets(draft?.session);
   const incompleteSetCount = countIncompleteSets(draft?.session);
 
@@ -474,15 +547,13 @@ export default function WorkoutSessionsView({
     }
   }, [localQueryKey, ownerId, queryClient]);
 
-  const flushDraft = useCallback(async () => {
-    if (syncRunningRef.current) return false;
+  const runSync = useCallback(async () => {
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
       setIsOnline(false);
       setSyncStatus('offline');
       return false;
     }
 
-    syncRunningRef.current = true;
     setSyncStatus('saving');
     setSyncError('');
     let synced = false;
@@ -575,11 +646,15 @@ export default function WorkoutSessionsView({
         setSyncStatus('error');
         setSyncError(getApiErrorMessage(error, 'Could not sync this workout. Your device copy is saved.'));
       }
-    } finally {
-      syncRunningRef.current = false;
     }
     return synced;
   }, [replaceDraft, storeDraft]);
+
+  // A caller that arrives mid-save waits for that same save.
+  const flushDraft = useCallback(() => {
+    syncPromiseRef.current ??= runSync().finally(() => { syncPromiseRef.current = null; });
+    return syncPromiseRef.current;
+  }, [runSync]);
 
   useEffect(() => {
     if (
@@ -653,9 +728,10 @@ export default function WorkoutSessionsView({
         }
         void storeDraft(remoteDraft);
       }
-    } else if (local?.pendingStart) {
+    } else if (local && (local.pendingStart
+      || (activeSessionQuery.error && local.session?.status === 'in_progress'))) {
       replaceDraft(local);
-      setSyncStatus('pending');
+      setSyncStatus(local.pendingStart || local.dirty ? 'pending' : 'saved');
     } else {
       replaceDraft(null);
       setSyncStatus(activeSessionQuery.error ? 'error' : 'saved');
@@ -718,6 +794,49 @@ export default function WorkoutSessionsView({
     void storeDraft(nextDraft);
   };
 
+  const dismissSuggestion = (sessionId, preferenceKey) => {
+    setDismissedSuggestions((current) => ({
+      ...current,
+      [`${sessionId}:${preferenceKey}`]: true,
+    }));
+  };
+
+  const useProgressionSuggestion = (exerciseIndex, result) => {
+    const currentDraft = draftRef.current;
+    const suggestion = result?.suggestion;
+    const exercise = currentDraft?.session.sessionExercises?.[exerciseIndex];
+    if (!currentDraft || !exercise || !suggestion) return;
+
+    editSession((session) => replaceDraftExercise(
+      session,
+      exerciseIndex,
+      (currentExercise) => ({
+        ...currentExercise,
+        sets: applyProgressionSuggestion(
+          currentExercise.sets,
+          suggestion,
+          createBlankSet(currentExercise.trackingType, {
+            minReps: currentExercise.sets[0]?.targetMinReps,
+            maxReps: currentExercise.sets[0]?.targetMaxReps,
+          })
+        ),
+      })
+    ));
+    dismissSuggestion(currentDraft.sessionId, result.preferenceKey);
+  };
+
+  const updateWeightStep = (preferenceKey, value) => {
+    const step = Number(value);
+    if (!Number.isFinite(step) || step <= 0) return;
+    setProgressionPreferences((current) => ({
+      ...current,
+      weightSteps: {
+        ...current.weightSteps,
+        [preferenceKey]: { value: step, unit: selectedWeightUnit },
+      },
+    }));
+  };
+
   const beginSession = async (mode, sourceSessionId) => {
     if (working || draft || isTodaySkipped || completedWorkoutToday) return;
     if (!workoutHistoryReady) {
@@ -750,6 +869,7 @@ export default function WorkoutSessionsView({
     setWorking('starting');
     setSyncError('');
     setNotice('');
+    setDismissedSuggestions({});
     try {
       let session = null;
       let pendingStart = false;
@@ -812,7 +932,9 @@ export default function WorkoutSessionsView({
         sessionExercises: [
           ...(currentDraft.session.sessionExercises || []),
           {
-            exerciseId: exercise._id,
+            ...(exercise.customExerciseId
+              ? { customExerciseId: exercise.customExerciseId }
+              : { exerciseId: exercise._id }),
             exerciseName: exercise.name,
             trackingType,
             notes: '',
@@ -880,6 +1002,24 @@ export default function WorkoutSessionsView({
     })));
   };
 
+  const toggleSet = (exerciseIndex, setIndex, previous) => {
+    const exercise = draftRef.current?.session.sessionExercises[exerciseIndex];
+    const set = exercise?.sets[setIndex];
+    if (!set) return;
+    const next = { ...set, completed: !set.completed };
+    if (next.completed) {
+      ['reps', 'weightKg', 'durationSeconds', 'distanceMeters'].forEach((key) => {
+        if (next[key] === undefined && previous?.[key] !== undefined) next[key] = previous[key];
+      });
+      if (getRequiredSetValue(next, exercise.trackingType) === undefined) return;
+      setRestRemaining(restDuration);
+    }
+    editSession((session) => replaceDraftExercise(session, exerciseIndex, (current) => ({
+      ...current,
+      sets: current.sets.map((item, index) => (index === setIndex ? next : item)),
+    })));
+  };
+
   const addSet = (exerciseIndex) => {
     editSession((session) => replaceDraftExercise(session, exerciseIndex, (exercise) => ({
       ...exercise,
@@ -932,6 +1072,14 @@ export default function WorkoutSessionsView({
       const finishedSets = finishedExercises.flatMap((exercise) => (
         (exercise.sets || []).filter((set) => set.completed)
       ));
+      const improvedExercises = getImprovedExerciseNames(
+        completedSession,
+        (exercise) => collectExerciseHistory({
+          exercise,
+          sessions: completedSessions,
+          legacyWorkouts: legacyWorkoutsQuery.data,
+        })
+      );
       const volumeKg = finishedSets.reduce((total, set) => (
         total + (set.weightKg || 0) * (set.reps || 0)
       ), 0);
@@ -949,6 +1097,8 @@ export default function WorkoutSessionsView({
         setCount: finishedSets.length,
         volumeKg,
         xpAwarded: result.xpAwarded,
+        improvedExercises,
+        progressionEnabled: isProgressionEnabled,
       });
       await removeLocalDraft(draft.sessionId);
       replaceDraft(null);
@@ -1146,6 +1296,29 @@ export default function WorkoutSessionsView({
   return (
     <section className="space-y-4">
       {notice && <p role="status" className="text-sm text-[var(--color-success)]">{notice}</p>}
+      {preferencesOwnerId === String(ownerId) && (
+        <Card className="flex flex-wrap items-start gap-3 p-3">
+          <label className="flex min-h-11 items-center gap-2 text-sm text-[var(--color-text)]">
+            <input
+              type="checkbox"
+              checked={progressionPreferences.enabled}
+              onChange={(event) => setProgressionPreferences((current) => ({
+                ...current,
+                enabled: event.target.checked,
+              }))}
+            />
+            Progressive overload suggestions
+          </label>
+          <p className="text-xs text-[var(--color-muted)]">
+            Suggestions use completed workouts only. They are never applied automatically.
+          </p>
+        </Card>
+      )}
+      {progressionPreferencesError && (
+        <p role="alert" className="text-sm text-[var(--color-danger)]">
+          {progressionPreferencesError}
+        </p>
+      )}
       {syncError && (
         <div role="alert" className="rounded-lg border border-[var(--color-danger)]/40 p-3 text-sm text-[var(--color-danger)]">
           <p>{syncError}</p>
@@ -1169,7 +1342,7 @@ export default function WorkoutSessionsView({
       {isRestoring ? (
         <p role="status" className="text-sm text-[var(--color-muted)]">Checking for a saved workout...</p>
       ) : draft ? (
-        <Card className="space-y-4 p-4">
+        <div className="space-y-4">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
               <h2 className="font-semibold text-white">
@@ -1199,6 +1372,11 @@ export default function WorkoutSessionsView({
               Offline. Changes are kept on this device and will sync when you reconnect. Finish, skip, and discard need a connection.
             </p>
           )}
+          {(sessionsQuery.error || legacyWorkoutsQuery.error) && (
+            <p role="alert" className="text-sm text-[var(--color-danger)]">
+              Exercise history could not be refreshed. Cached suggestions remain available if present.
+            </p>
+          )}
           {syncStatus === 'conflict' && (
             <div className="flex flex-wrap gap-2">
               {conflictServer && draft.sessionId === conflictServer.sessionId && (
@@ -1224,206 +1402,53 @@ export default function WorkoutSessionsView({
             </p>
           )}
           <div className="space-y-3">
-            {(draft.session.sessionExercises || []).map((exercise, exerciseIndex) => (
-              <Card
-                key={`${exercise.planExerciseIndex ?? exercise.exerciseId ?? exercise.exerciseName}-${exerciseIndex}`}
-                className="space-y-3 p-3"
-              >
-                <div className="flex flex-wrap items-start justify-between gap-2">
-                  <div>
-                    <h3 className="font-medium text-white">{exercise.exerciseName}</h3>
-                    <p className="text-xs text-[var(--color-muted)]">
-                      {exercise.trackingType === 'duration'
-                        ? 'Track time'
-                        : exercise.trackingType === 'distance'
-                          ? 'Track distance'
-                          : 'Track reps'}
-                      {exercise.sets?.length ? ` · ${exercise.sets.length} sets` : ''}
-                    </p>
-                  </div>
-                  <div className="flex flex-wrap justify-end gap-2">
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="ghost"
-                      aria-label={`Move ${exercise.exerciseName} up`}
-                      disabled={Boolean(working) || exerciseIndex === 0}
-                      onClick={() => moveExercise(exerciseIndex, -1)}
-                    >
-                      Move up
-                    </Button>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="ghost"
-                      aria-label={`Move ${exercise.exerciseName} down`}
-                      disabled={
-                        Boolean(working)
-                        || exerciseIndex === draft.session.sessionExercises.length - 1
-                      }
-                      onClick={() => moveExercise(exerciseIndex, 1)}
-                    >
-                      Move down
-                    </Button>
-                    {draft.session.mode === 'plan' && exercise.planExerciseIndex !== undefined && (
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="ghost"
-                        disabled={!isOnline || Boolean(working)}
-                        onClick={() => handleSkipExercise(exercise)}
-                      >
-                        Skip exercise
-                      </Button>
-                    )}
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="ghost"
-                      disabled={Boolean(working)}
-                      onClick={() => removeExercise(exerciseIndex)}
-                    >
-                      Remove
-                    </Button>
-                  </div>
-                </div>
-                <Input
-                  label="Exercise note (optional)"
-                  value={exercise.notes || ''}
-                  disabled={Boolean(working)}
-                  onChange={(event) => updateExercise(exerciseIndex, { notes: event.target.value })}
-                  placeholder="Add a note for this exercise"
+            {(draft.session.sessionExercises || []).map((exercise, index) => {
+              const progression = progressionByExercise.get(index);
+              const suggestionKey = `${draft.sessionId}:${progression?.preferenceKey}`;
+              return (
+                <WorkoutExerciseCard
+                  key={(exercise.planExerciseIndex ?? exercise.exerciseId ?? exercise.exerciseName) + '-' + index}
+                  exercise={{ ...exercise, equipment: progression?.equipment }}
+                  previousSets={progression?.history[0]?.sets}
+                  weightUnit={selectedWeightUnit}
+                  busy={Boolean(working)}
+                  isFirst={index === 0}
+                  isLast={index === draft.session.sessionExercises.length - 1}
+                  canSkip={draft.session.mode === 'plan' && exercise.planExerciseIndex !== undefined && isOnline && Boolean(onSkipExercise)}
+                  progression={progression}
+                  progressionEnabled={isProgressionEnabled}
+                  suggestionDismissed={Boolean(dismissedSuggestions[suggestionKey])}
+                  weightStep={progression?.weightStep || getDefaultWeightStep(undefined, selectedWeightUnit)}
+                  onUseSuggestion={() => useProgressionSuggestion(index, progression)}
+                  onDismissSuggestion={() => dismissSuggestion(draft.sessionId, progression?.preferenceKey)}
+                  onWeightStepChange={(value) => updateWeightStep(progression?.preferenceKey, value)}
+                  onSetChange={(setIndex, field, value) => updateSet(index, setIndex, field, value)}
+                  onToggleSet={(setIndex, previous) => toggleSet(index, setIndex, previous)}
+                  onAddSet={() => addSet(index)}
+                  onRemoveSet={(setIndex) => removeSet(index, setIndex)}
+                  onNote={(notes) => updateExercise(index, { notes })}
+                  onMove={(direction) => moveExercise(index, direction)}
+                  onSkip={() => handleSkipExercise(exercise)}
+                  onRemove={() => (exercise.sets.some((set) => set.completed) ? setRemoveTarget(index) : removeExercise(index))}
                 />
-                <div className="space-y-2">
-                  {(exercise.sets || []).map((set, setIndex) => (
-                    <div
-                      key={`${exerciseIndex}-set-${setIndex}`}
-                      className="flex flex-wrap items-end gap-2 border-t border-[var(--color-line)] pt-2"
-                    >
-                      <label className="flex items-center gap-2 pb-2 text-xs text-[var(--color-muted)]">
-                        <input
-                          type="checkbox"
-                          checked={Boolean(set.completed)}
-                          disabled={
-                            Boolean(working)
-                            || (
-                              !set.completed
-                              && getRequiredSetValue(set, exercise.trackingType) === undefined
-                            )
-                          }
-                          onChange={(event) => updateSet(
-                            exerciseIndex,
-                            setIndex,
-                            'completed',
-                            event.target.checked
-                          )}
-                        />
-                        Done
-                      </label>
-                      <span className="w-12 pb-2 text-xs text-[var(--color-muted)]">Set {setIndex + 1}</span>
-                      {previousSetsByExercise.get(exercise.exerciseName.toLowerCase())?.[setIndex] && (
-                        <span className="pb-2 text-xs text-[var(--color-muted)]">
-                          Previous: {formatPreviousSet(
-                            previousSetsByExercise.get(exercise.exerciseName.toLowerCase())[setIndex],
-                            exercise.trackingType,
-                            selectedWeightUnit
-                          )}
-                        </span>
-                      )}
-                      {exercise.trackingType === 'duration' ? (
-                        <Input
-                          label="Seconds"
-                          type="number"
-                          min="1"
-                          value={set.durationSeconds ?? ''}
-                          onChange={(event) => updateSet(
-                            exerciseIndex,
-                            setIndex,
-                            'durationSeconds',
-                            event.target.value
-                          )}
-                        />
-                      ) : exercise.trackingType === 'distance' ? (
-                        <Input
-                          label="Distance (m)"
-                          type="number"
-                          min="1"
-                          step="1"
-                          value={set.distanceMeters ?? ''}
-                          onChange={(event) => updateSet(
-                            exerciseIndex,
-                            setIndex,
-                            'distanceMeters',
-                            event.target.value
-                          )}
-                        />
-                      ) : (
-                        <>
-                          {set.targetMinReps !== undefined && (
-                            <span className="mb-1 rounded-lg border border-[var(--color-line)] px-3 py-2 text-xs text-[var(--color-muted)]">
-                              Target {set.targetMinReps}-{set.targetMaxReps}
-                            </span>
-                          )}
-                          <Input
-                            label="Reps"
-                            type="number"
-                            min="1"
-                            value={set.reps ?? ''}
-                            onChange={(event) => updateSet(
-                              exerciseIndex,
-                              setIndex,
-                              'reps',
-                              event.target.value
-                            )}
-                          />
-                          <Input
-                            label={`Weight (${selectedWeightUnit})`}
-                            type="number"
-                            min="0"
-                            step="0.5"
-                            value={set.weightKg === undefined
-                              ? ''
-                              : selectedWeightUnit === 'lbs'
-                                ? Number((set.weightKg * LBS_PER_KG).toFixed(2))
-                                : set.weightKg}
-                            onChange={(event) => updateSet(
-                              exerciseIndex,
-                              setIndex,
-                              'weightKg',
-                              event.target.value === ''
-                                ? ''
-                                : selectedWeightUnit === 'lbs'
-                                  ? Number(event.target.value) / LBS_PER_KG
-                                  : event.target.value
-                            )}
-                          />
-                        </>
-                      )}
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="ghost"
-                        aria-label={`Remove set ${setIndex + 1} from ${exercise.exerciseName}`}
-                        disabled={Boolean(working)}
-                        onClick={() => removeSet(exerciseIndex, setIndex)}
-                      >
-                        Remove set
-                      </Button>
-                    </div>
-                  ))}
-                </div>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="secondary"
-                  disabled={Boolean(working) || exercise.sets.length >= 100}
-                  onClick={() => addSet(exerciseIndex)}
-                >
-                  Add set
-                </Button>
-              </Card>
-            ))}
+              );
+            })}
           </div>
+          <ExercisePicker
+            key={draft.sessionId}
+            startOpen={!draft.session.sessionExercises?.length}
+            exercises={visibleExercises}
+            allExercises={exercises}
+            search={exerciseSearch}
+            onSearch={setExerciseSearch}
+            muscleGroup={muscleGroupFilter}
+            onMuscleGroup={setMuscleGroupFilter}
+            equipment={equipmentFilter}
+            onEquipment={setEquipmentFilter}
+            loading={exercisesQuery.isPending}
+            disabled={Boolean(working)}
+            onAdd={addExerciseById}
+          />
           
           {exercisesQuery.error && (
             <p role="alert" className="text-sm text-[var(--color-danger)]">
@@ -1443,45 +1468,21 @@ export default function WorkoutSessionsView({
             {completedSetCount} completed {completedSetCount === 1 ? 'set' : 'sets'}
             {incompleteSetCount ? ` · ${incompleteSetCount} unfinished` : ''}
           </p>
-          {restRemaining > 0 && (
-            <div className="space-y-2 rounded-lg border border-[var(--color-line)] p-3">
-              <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-                <span className="text-[var(--color-muted)]">Rest · {restRemaining}s</span>
-                <div className="flex items-center gap-2">
-                  <label htmlFor="workout-rest-duration" className="text-xs text-[var(--color-muted)]">
-                    Timer
-                  </label>
-                  <select
-                    id="workout-rest-duration"
-                    className="rounded-md border border-[var(--color-line)] bg-[var(--color-surface)] px-2 py-1 text-[var(--color-text)]"
-                    value={restDuration}
-                    onChange={(event) => setRestDuration(Number(event.target.value))}
-                  >
+          <div className="sticky bottom-2 z-10 rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)]/95 p-3 shadow-lg backdrop-blur">
+            {restRemaining > 0 && (
+              <div className="mb-3 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span role="timer" className="text-lg font-semibold tabular-nums text-[var(--color-text)]">Rest {restRemaining}s</span>
+                  <select aria-label="Rest length" className="h-9 rounded-md border border-[var(--color-line)] bg-[var(--color-surface)] px-2 text-[var(--color-text)]" value={restDuration} onChange={(event) => { setRestDuration(Number(event.target.value)); setRestRemaining(Number(event.target.value)); }}>
                     <option value={60}>60 sec</option>
                     <option value={90}>90 sec</option>
                     <option value={120}>120 sec</option>
                   </select>
-                  <Button type="button" size="sm" variant="ghost" onClick={() => setRestRemaining(0)}>
-                    Skip rest
-                  </Button>
+                  <Button type="button" size="sm" variant="ghost" onClick={() => setRestRemaining(0)}>Skip rest</Button>
                 </div>
+                <div className="h-1 origin-left rounded bg-[var(--color-accent)] transition-transform duration-1000 motion-reduce:transition-none" style={{ transform: 'scaleX(' + restRemaining / restDuration + ')' }} />
               </div>
-              <div
-                role="progressbar"
-                aria-label="Rest timer"
-                aria-valuemin={0}
-                aria-valuemax={restDuration}
-                aria-valuenow={restRemaining}
-                className="h-1 overflow-hidden rounded bg-[var(--color-surface-2)]"
-              >
-                <div
-                  className="h-full origin-left bg-[var(--color-accent)] transition-transform duration-1000"
-                  style={{ transform: `scaleX(${restRemaining / restDuration})` }}
-                />
-              </div>
-            </div>
-          )}
-          <div className="sticky bottom-2 z-10 rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)]/95 p-3 shadow-lg backdrop-blur">
+            )}
             <div className="flex flex-wrap items-center justify-between gap-3">
               <p className="text-sm text-[var(--color-muted)]">
                 Elapsed {Math.floor(elapsedSeconds / 60)}:{String(elapsedSeconds % 60).padStart(2, '0')}
@@ -1529,7 +1530,7 @@ export default function WorkoutSessionsView({
               Discard draft
             </Button>
           </div>
-        </Card>
+        </div>
       ) : completedWorkoutToday ? (
         <Card className="flex flex-wrap items-center justify-between gap-4 border border-[var(--color-success)]/30 p-5" role="status">
           <div className="space-y-2">
@@ -1539,7 +1540,7 @@ export default function WorkoutSessionsView({
             </p>
           </div>
           <Button type="button" variant="accent" onClick={onLogProgress}>
-            Log your progress
+            Log this session with your progress photos
           </Button>
         </Card>
       ) : (
@@ -1602,7 +1603,7 @@ export default function WorkoutSessionsView({
                 }
                 onClick={() => beginSession('empty')}
               >
-                Not feeling the plan? Go Your Own Way!
+                Start empty workout
               </Button>
               <Button
                 type="button"
@@ -1696,7 +1697,7 @@ export default function WorkoutSessionsView({
                   disabled={!canMarkAllFilledSetsComplete(draft.session) || Boolean(working)}
                   onClick={() => finishSession('mark_done')}
                 >
-                  Mark filled sets done
+                  Mark all sets done
                 </Button>
               )}
               <Button
@@ -1723,7 +1724,7 @@ export default function WorkoutSessionsView({
             className="max-h-[calc(100dvh-2rem)] w-full max-w-md overflow-y-auto rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] p-4 shadow-2xl sm:p-6"
           >
             <h2 id="workout-summary-title" className="text-lg font-semibold text-white">
-              Well Earned !
+              Well earned!
             </h2>
             <dl className="mt-4 grid grid-cols-2 gap-3 text-sm">
               <div>
@@ -1738,16 +1739,30 @@ export default function WorkoutSessionsView({
                 <dt className="text-[var(--color-muted)]">Completed sets</dt>
                 <dd className="mt-1 text-white">{completionSummary.setCount}</dd>
               </div>
-             
+              <div>
+                <dt className="text-[var(--color-muted)]">Volume</dt>
+                <dd className="mt-1 text-white">{Math.round(completionSummary.volumeKg * (weightUnit === 'lbs' ? LBS_PER_KG : 1))} {weightUnit}</dd>
+              </div>
             </dl>
+            {completionSummary.progressionEnabled && (
+              <div className="mt-4 rounded-lg border border-[var(--color-line)] p-3">
+                <h3 className="text-sm font-semibold text-[var(--color-text)]">Exercise progress</h3>
+                {completionSummary.improvedExercises.length ? (
+                  <ul className="mt-2 list-inside list-disc text-sm text-[var(--color-success)]">
+                    {completionSummary.improvedExercises.map((name) => <li key={name}>{name}</li>)}
+                  </ul>
+                ) : (
+                  <p className="mt-2 text-sm text-[var(--color-muted)]">
+                    No new best performances this session. Keep building steadily.
+                  </p>
+                )}
+              </div>
+            )}
             {completionSummary.xpAwarded > 0 && (
               <p className="mt-4 text-sm text-[var(--color-muted)]">
                 {completionSummary.xpAwarded} XP awarded.
               </p>
             )}
-            <p className="mt-4 text-xs text-[var(--color-muted)]">
-              Personal records are not available this feature is still in development.
-            </p>
             <div className="mt-6 flex justify-end">
               <Button type="button" variant="primary" onClick={() => setCompletionSummary(null)}>
                 Done
@@ -1802,7 +1817,7 @@ export default function WorkoutSessionsView({
             </fieldset>
             <div className="mt-6 flex flex-wrap justify-end gap-3">
               <Button type="button" variant="secondary" onClick={cancelSkip}>
-                Stay committed !
+                Keep going
               </Button>
               <Button
                 type="button"
@@ -1810,7 +1825,7 @@ export default function WorkoutSessionsView({
                 disabled={Boolean(working)}
                 onClick={confirmSkip}
               >
-                {working.startsWith('skipping') ? 'Saving…' : 'Skip workout'}
+                {working.startsWith('skipping') ? 'Saving…' : skipDialogMode === 'today' ? 'Skip today' : 'Skip workout'}
               </Button>
             </div>
           </div>
@@ -1851,6 +1866,14 @@ export default function WorkoutSessionsView({
           </div>
         </div>
       )}
+      <ConfirmModal
+        isOpen={removeTarget !== null}
+        title="Remove this exercise?"
+        message="Its completed sets will be removed too."
+        confirmText="Remove exercise"
+        onConfirm={() => { removeExercise(removeTarget); setRemoveTarget(null); }}
+        onCancel={() => setRemoveTarget(null)}
+      />
       <ConfirmModal
         isOpen={Boolean(skipTarget)}
         title="Skip this exercise?"

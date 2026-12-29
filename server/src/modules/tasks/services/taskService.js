@@ -194,7 +194,7 @@ export const getTasks = async (userId, { status, tag, view = 'today', page = 1, 
   if (tag) query.tags = { $in: [tag] };
 
   const tasks = await Task.find(query)
-    .sort({ dueDate: 1 })
+    .sort({ status: 1, dueDate: 1 })
     .skip(skip)
     .limit(limit)
     .lean();
@@ -269,10 +269,15 @@ export const updateTask = async (userId, taskId, data) => {
   if (taskTypeOf(existing) === 'complex' && Object.hasOwn(data, 'status')) {
     throw new ApiError(400, 'Complex Task status is determined by its subtasks');
   }
+  if (existing.status === 'done' && data.status && data.status !== 'done') {
+    throw new ApiError(400, 'Completed Tasks cannot be reopened');
+  }
   const update = withoutUserId(data);
   if (Object.hasOwn(data, 'status') && data.status !== 'done') update.completedAt = null;
+  const filter = { userId, _id: taskId };
+  if (data.status && data.status !== 'done') filter.status = { $ne: 'done' };
   const task = await Task.findOneAndUpdate(
-    { userId, _id: taskId },
+    filter,
     update,
     { returnDocument: 'after', runValidators: true }
   );
@@ -289,7 +294,10 @@ export const getSubtasks = async (userId, taskId) => {
 
 export const addSubtask = async (userId, taskId, data) => {
   await normalizeLegacyTasks(userId);
-  await ensureComplexTask(userId, taskId);
+  const parent = await ensureComplexTask(userId, taskId);
+  if (parent.status === 'done') {
+    throw new ApiError(400, 'Subtasks cannot be added to a completed Task');
+  }
   const now = new Date();
   const subtask = {
     _id: new mongoose.Types.ObjectId(),
@@ -299,7 +307,7 @@ export const addSubtask = async (userId, taskId, data) => {
     updatedAt: now,
   };
   const task = await Task.findOneAndUpdate(
-    { userId, _id: taskId, taskType: 'complex' },
+    { userId, _id: taskId, taskType: 'complex', status: { $ne: 'done' } },
     updateParentCompletion(
       { $concatArrays: [{ $ifNull: ['$subtasks', []] }, [{ $literal: subtask }]] },
       now
@@ -314,8 +322,12 @@ export const updateSubtask = async (userId, taskId, subtaskId, data) => {
   requireValidSubtaskId(subtaskId);
   await normalizeLegacyTasks(userId);
   const parent = await ensureComplexTask(userId, taskId);
-  if (!parent.subtasks.some((subtask) => String(subtask._id) === String(subtaskId))) {
+  const existingSubtask = parent.subtasks.find((subtask) => String(subtask._id) === String(subtaskId));
+  if (!existingSubtask) {
     throw new ApiError(404, 'Subtask not found');
+  }
+  if (existingSubtask.completed && data.completed === false) {
+    throw new ApiError(400, 'Completed subtasks cannot be reopened');
   }
 
   const now = new Date();
@@ -334,8 +346,19 @@ export const updateSubtask = async (userId, taskId, subtaskId, data) => {
       },
     },
   };
+  const filter = { userId, _id: taskId, taskType: 'complex' };
+  if (data.completed === false) {
+    filter.subtasks = {
+      $elemMatch: {
+        _id: new mongoose.Types.ObjectId(subtaskId),
+        completed: { $ne: true },
+      },
+    };
+  } else {
+    filter['subtasks._id'] = subtaskId;
+  }
   const task = await Task.findOneAndUpdate(
-    { userId, _id: taskId, taskType: 'complex', 'subtasks._id': subtaskId },
+    filter,
     updateParentCompletion(subtasksExpression, now),
     { returnDocument: 'after', updatePipeline: true }
   ).lean();
@@ -349,6 +372,9 @@ export const deleteSubtask = async (userId, taskId, subtaskId) => {
   requireValidSubtaskId(subtaskId);
   await normalizeLegacyTasks(userId);
   const parent = await ensureComplexTask(userId, taskId);
+  if (parent.status === 'done') {
+    throw new ApiError(400, 'Subtasks cannot be changed on a completed Task');
+  }
   if (!parent.subtasks.some((subtask) => String(subtask._id) === String(subtaskId))) {
     throw new ApiError(404, 'Subtask not found');
   }
@@ -361,7 +387,13 @@ export const deleteSubtask = async (userId, taskId, subtaskId) => {
     },
   };
   const task = await Task.findOneAndUpdate(
-    { userId, _id: taskId, taskType: 'complex', 'subtasks._id': subtaskId },
+    {
+      userId,
+      _id: taskId,
+      taskType: 'complex',
+      status: { $ne: 'done' },
+      'subtasks._id': subtaskId,
+    },
     updateParentCompletion(subtasksExpression, now),
     { returnDocument: 'after', updatePipeline: true }
   ).lean();

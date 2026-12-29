@@ -214,6 +214,7 @@ export default function TasksPage() {
   const { taskId } = useParams();
   const [filter, setFilter] = useState('today');
   const [taskToDelete, setTaskToDelete] = useState(null);
+  const [completionConfirmation, setCompletionConfirmation] = useState(null);
   const [isCreatePanelOpen, setIsCreatePanelOpen] = useState(false);
   const [createTaskType, setCreateTaskType] = useState('');
   const [quickTaskType, setQuickTaskType] = useState('');
@@ -349,8 +350,17 @@ export default function TasksPage() {
   };
 
   const toggleTaskCompletion = (id, shouldComplete) => {
-    if (shouldComplete) completeMutation.mutate(id);
-    else updateMutation.mutate({ id, data: { status: 'todo' } });
+    if (!shouldComplete) return;
+    const task = tasks.find((item) => item._id === id) || selectedTask;
+    setCompletionConfirmation({
+      type: 'task',
+      title: task?.title || 'this task',
+      onConfirm: () => completeMutation.mutate(id),
+    });
+  };
+
+  const requestSubtaskCompletion = (subtask, onConfirm) => {
+    setCompletionConfirmation({ type: 'subtask', title: subtask.title, onConfirm });
   };
 
   const addSubtask = (parentTaskId, data) => subtaskMutation.mutateAsync({
@@ -401,9 +411,9 @@ export default function TasksPage() {
             <input
               type="checkbox"
               checked={task.status === 'done'}
-              disabled={completeMutation.isPending || updateMutation.isPending}
-              aria-label={`${task.status === 'done' ? 'Reopen' : 'Complete'} ${task.title}`}
-              onChange={(event) => toggleTaskCompletion(task._id, event.target.checked)}
+              disabled={task.status === 'done' || completeMutation.isPending || updateMutation.isPending}
+              aria-label={`${task.status === 'done' ? 'Completed' : 'Complete'} ${task.title}`}
+              onChange={() => toggleTaskCompletion(task._id, true)}
               className="h-4 w-4 accent-[var(--color-accent)]"
             />
           )}
@@ -517,14 +527,14 @@ export default function TasksPage() {
                 <input
                   type="checkbox"
                   checked={Boolean(subtask.completed)}
-                  disabled={subtaskMutation.isPending}
-                  aria-label={`${subtask.completed ? 'Reopen' : 'Complete'} subtask ${subtask.title}`}
-                  onChange={(event) => subtaskMutation.mutate({
+                  disabled={subtask.completed || subtaskMutation.isPending}
+                  aria-label={`${subtask.completed ? 'Completed' : 'Complete'} subtask ${subtask.title}`}
+                  onChange={() => requestSubtaskCompletion(subtask, () => subtaskMutation.mutate({
                     action: 'update',
                     taskId: task._id,
                     subtaskId: subtask._id,
-                    data: { completed: event.target.checked },
-                  })}
+                    data: { completed: true },
+                  }))}
                   className="h-3.5 w-3.5 accent-[var(--color-accent)]"
                 />
                 <span className={subtask.completed ? 'text-[var(--color-muted)] line-through' : 'text-[var(--color-text)]'}>
@@ -532,13 +542,13 @@ export default function TasksPage() {
                 </span>
               </label>
             ))}
-            <InlineAddRow
+            {task.status !== 'done' && <InlineAddRow
               noun="subtask"
               onSubmit={(title) => addSubtask(task._id, { title })}
               formatErrorMessage={(mutationError) => getApiErrorMessage(mutationError, 'Could not add subtask.')}
               onError={(mutationError) => showToast(getApiErrorMessage(mutationError, 'Could not add subtask.'))}
               className="max-w-md"
-            />
+            />}
           </div>
         </td>
       </motion.tr>,
@@ -554,10 +564,10 @@ export default function TasksPage() {
         </div>
         <SplitNewButton
           label="New"
-          onClick={openCreatePanel}
+          onClick={() => openCreatePanel()}
           options={[
-            { label: 'New Normal Task', onSelect: () => openCreatePanel('normal') },
-            { label: 'New Complex Task', onSelect: () => openCreatePanel('complex') },
+            { label: 'Normal Task', onSelect: () => openCreatePanel('normal') },
+            { label: ' Complex Task', onSelect: () => openCreatePanel('complex') },
           ]}
         />
       </header>
@@ -621,9 +631,9 @@ export default function TasksPage() {
                 <input
                   type="checkbox"
                   checked={task.status === 'done'}
-                  disabled={completeMutation.isPending || updateMutation.isPending}
-                  aria-label={`${task.status === 'done' ? 'Reopen' : 'Complete'} ${task.title}`}
-                  onChange={(event) => toggleTaskCompletion(task._id, event.target.checked)}
+                  disabled={task.status === 'done' || completeMutation.isPending || updateMutation.isPending}
+                  aria-label={`${task.status === 'done' ? 'Completed' : 'Complete'} ${task.title}`}
+                  onChange={() => toggleTaskCompletion(task._id, true)}
                   className="h-5 w-5 accent-[var(--color-accent)] disabled:cursor-not-allowed"
                 />
               </label>}
@@ -725,6 +735,7 @@ export default function TasksPage() {
           if (savedTask?._id) queryClient.setQueryData(['tasks', 'detail', savedTask._id], savedTask);
         }}
         onToggleCompletion={toggleTaskCompletion}
+        onRequestSubtaskCompletion={requestSubtaskCompletion}
         onAddSubtask={addSubtask}
         onUpdateSubtask={updateSubtask}
         onDeleteSubtask={removeSubtask}
@@ -768,6 +779,18 @@ export default function TasksPage() {
         onConfirm={() => deleteMutation.mutate(taskToDelete._id)}
         onCancel={() => setTaskToDelete(null)}
         loading={deleteMutation.isPending}
+      />
+      <ConfirmModal
+        isOpen={Boolean(completionConfirmation)}
+        title={`Complete ${completionConfirmation?.type || 'task'}?`}
+        message={`"${completionConfirmation?.title}" will be marked complete and cannot be reopened.`}
+        confirmText="Complete"
+        confirmVariant="primary"
+        onConfirm={() => {
+          completionConfirmation?.onConfirm();
+          setCompletionConfirmation(null);
+        }}
+        onCancel={() => setCompletionConfirmation(null)}
       />
     </div>
   );

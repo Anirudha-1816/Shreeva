@@ -159,9 +159,22 @@ export const setActiveWorkoutSplit = async (userId, splitId) => {
   return split;
 };
 
-export const getExercises = async () => {
-  const exercises = await Exercise.find({});
-  return exercises;
+export const getExercises = async (userId) => {
+  const [exercises, customExercises] = await Promise.all([
+    Exercise.find({}),
+    UserExercise.find({ userId }).sort({ name: 1 }),
+  ]);
+  return [
+    ...exercises,
+    ...customExercises.map((exercise) => ({
+      _id: exercise._id,
+      customExerciseId: exercise._id,
+      name: exercise.name,
+      muscleGroup: exercise.muscleGroup,
+      trackingType: exercise.trackingType,
+      notes: exercise.notes,
+    })),
+  ];
 };
 
 export const searchExercises = async (query) => {

@@ -6,7 +6,13 @@ import {
   startWorkoutSessionSchema,
   updateWorkoutSessionSchema,
 } from '../src/modules/fitness/validations/fitness.validator.js';
-import { WorkoutLog, WorkoutSplit } from '../src/modules/fitness/models/exercise.model.js';
+import {
+  Exercise,
+  UserExercise,
+  WorkoutLog,
+  WorkoutSplit,
+} from '../src/modules/fitness/models/exercise.model.js';
+import { getExercises } from '../src/modules/fitness/services/fitnessService.js';
 import {
   finishWorkoutSession,
   editCompletedWorkoutSession,
@@ -80,6 +86,101 @@ test('workout sessions use one session-exercises schema path and preserve legacy
   assert.ok(WorkoutLog.schema.path('sessionExercises'));
   const legacyWorkout = new WorkoutLog({ userId: new mongoose.Types.ObjectId(), exerciseName: 'Press' });
   await assert.doesNotReject(() => legacyWorkout.validate());
+});
+
+test('exercise list includes only the signed-in user custom exercises with customExerciseId', async () => {
+  const originalExerciseFind = Exercise.find;
+  const originalUserExerciseFind = UserExercise.find;
+  const userId = new mongoose.Types.ObjectId();
+  let customFilter;
+  Exercise.find = async () => [{ _id: 'library-id', name: 'Press' }];
+  UserExercise.find = (filter) => {
+    customFilter = filter;
+    return {
+      sort: async () => [{
+        _id: 'custom-id',
+        name: 'My exercise',
+        muscleGroup: 'legs',
+        trackingType: 'duration',
+        notes: 'Personal',
+        userId: new mongoose.Types.ObjectId(),
+      }],
+    };
+  };
+  try {
+    const exercises = await getExercises(userId);
+    assert.deepEqual(customFilter, { userId });
+    assert.deepEqual(exercises[0], { _id: 'library-id', name: 'Press' });
+    assert.deepEqual(exercises[1], {
+      _id: 'custom-id',
+      customExerciseId: 'custom-id',
+      name: 'My exercise',
+      muscleGroup: 'legs',
+      trackingType: 'duration',
+      notes: 'Personal',
+    });
+  } finally {
+    Exercise.find = originalExerciseFind;
+    UserExercise.find = originalUserExerciseFind;
+  }
+});
+
+test('empty and planned workout sessions save custom exercise references', async () => {
+  const originals = {
+    findOne: WorkoutLog.findOne,
+    findOneAndUpdate: WorkoutLog.findOneAndUpdate,
+    findById: Exercise.findById,
+    findCustom: UserExercise.findOne,
+  };
+  const userId = new mongoose.Types.ObjectId();
+  const customExerciseId = new mongoose.Types.ObjectId();
+  const customExercise = {
+    _id: customExerciseId,
+    name: 'Custom stretch',
+    trackingType: 'duration',
+  };
+  const planExercise = {
+    planExerciseIndex: 0,
+    customExerciseId,
+    exerciseName: customExercise.name,
+    trackingType: 'duration',
+  };
+  try {
+    for (const mode of ['empty', 'plan']) {
+      const session = {
+        status: 'in_progress',
+        revision: 0,
+        planSnapshot: mode === 'plan' ? { exercises: [planExercise] } : undefined,
+      };
+      let savedExercises;
+      WorkoutLog.findOne = async () => session;
+      UserExercise.findOne = async (filter) => {
+        assert.deepEqual(filter, { _id: customExerciseId, userId });
+        return customExercise;
+      };
+      Exercise.findById = async () => null;
+      WorkoutLog.findOneAndUpdate = async (_filter, update) => {
+        savedExercises = update.$set.sessionExercises;
+        return { ...session, sessionExercises: savedExercises };
+      };
+
+      const exercise = mode === 'plan'
+        ? { planExerciseIndex: 0, sets: [] }
+        : { customExerciseId, sets: [] };
+      await updateWorkoutSession(userId, sessionId, {
+        revision: 0,
+        exercises: [exercise],
+      });
+      assert.equal(String(savedExercises[0].customExerciseId), String(customExerciseId));
+      assert.equal(savedExercises[0].exerciseId, undefined);
+      assert.equal(savedExercises[0].trackingType, 'duration');
+    }
+  } finally {
+    WorkoutLog.findOne = originals.findOne;
+    WorkoutLog.findOneAndUpdate = originals.findOneAndUpdate;
+    Exercise.findById = originals.findById;
+    UserExercise.findOne = originals.findCustom;
+  }
 });
 
 test('empty workouts can start without an active workout plan', async () => {

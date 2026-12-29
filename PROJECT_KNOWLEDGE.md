@@ -658,8 +658,8 @@ The following reflects the repository after the stabilization pass. Severity is 
 
 Current automated baseline checked during the latest feature work:
 
-- `client`: `npm test` — 18 tests passed; `npm run lint` and `npm run build` passed after PWA installation/settings updates.
-- `server`: `npm test` — 71 tests passed, including quest schema and push-route smoke tests.
+- `client`: `npm test` — 54 tests passed; `npm run lint` and `npm run build` passed. The build reports the existing large-chunk warning.
+- `server`: `npm test` — 108 tests passed, including fitness workout-session tests.
 - The root has no `package.json`; run npm scripts from `client/` or `server/`.
 
 These are static/unit-test checks. MongoDB-backed runtime behavior, production cookie/CORS deployment, account deletion transactions, real PWA installation, and live/closed-browser push delivery were not verified. No local `.env` values or secrets were copied into this document. Test counts can change as coverage evolves; rerun package tests when needed.
@@ -700,3 +700,4 @@ This checklist records an earlier stabilization pass; use the current baseline i
 - Settings keeps general preferences visible on the page and module visibility in a dialog. Its app-install action uses a native prompt when available and browser instructions otherwise.
 - The Daily Quests failure caused by the template `key`/model `questKey` mismatch has a regression test. The complete backend test suite passed after the fix.
 - Push reminders are explicitly marked under development in Settings. Production VAPID values and live scheduled delivery must be verified before describing them as production-ready.
+- Fitness progression reads the existing authenticated, unbounded (`days=0`) session and legacy workout histories. It uses completed workout sets, supports ID matching with legacy name fallback, and keeps feature/weight-step preferences in user-scoped browser storage; suggestions can use cached React Query history offline.
