@@ -207,10 +207,6 @@ function TaskPropertyEditor({
   );
 }
 
-function getTaskSubtasks(task) {
-  return (task.subtasks || []).map(({ title, completed }) => ({ title, completed: Boolean(completed) }));
-}
-
 export default function TasksPage() {
   const queryClient = useQueryClient();
   const reducedMotion = useReducedMotion();
@@ -219,6 +215,8 @@ export default function TasksPage() {
   const [filter, setFilter] = useState('today');
   const [taskToDelete, setTaskToDelete] = useState(null);
   const [isCreatePanelOpen, setIsCreatePanelOpen] = useState(false);
+  const [createTaskType, setCreateTaskType] = useState('');
+  const [quickTaskType, setQuickTaskType] = useState('');
   const [detailInitialMode, setDetailInitialMode] = useState('view');
   const [expandedTaskIds, setExpandedTaskIds] = useState(() => new Set());
   const [toastMessage, setToastMessage] = useState('');
@@ -267,7 +265,10 @@ export default function TasksPage() {
 
   const createMutation = useMutation({
     mutationFn: (data) => tasksApi.create(data),
-    onSuccess: invalidateTasks,
+    onSuccess: () => {
+      setQuickTaskType('');
+      invalidateTasks();
+    },
   });
 
   const completeMutation = useMutation({
@@ -288,6 +289,20 @@ export default function TasksPage() {
     },
   });
 
+  const subtaskMutation = useMutation({
+    mutationFn: ({ action, taskId: parentTaskId, subtaskId, data }) => {
+      if (action === 'add') return tasksApi.addSubtask(parentTaskId, data);
+      if (action === 'update') return tasksApi.updateSubtask(parentTaskId, subtaskId, data);
+      return tasksApi.deleteSubtask(parentTaskId, subtaskId);
+    },
+    onSuccess: (task, { taskId: parentTaskId }) => {
+      invalidateTasks();
+      queryClient.setQueryData(['tasks', 'detail', parentTaskId], task);
+      showToast('Subtask updated');
+    },
+    onError: (mutationError) => showToast(getApiErrorMessage(mutationError, 'Could not update subtask.')),
+  });
+
   const deleteMutation = useMutation({
     mutationFn: (id) => tasksApi.delete(id),
     onSuccess: () => {
@@ -297,8 +312,9 @@ export default function TasksPage() {
     },
   });
 
-  const openCreatePanel = () => {
+  const openCreatePanel = (taskType = '') => {
     if (taskId) navigate('/app/tasks', { replace: true });
+    setCreateTaskType(taskType);
     setIsCreatePanelOpen(true);
   };
 
@@ -310,6 +326,7 @@ export default function TasksPage() {
 
   const closeTaskPanel = () => {
     setIsCreatePanelOpen(false);
+    setCreateTaskType('');
     navigate('/app/tasks', { replace: true });
   };
 
@@ -331,17 +348,29 @@ export default function TasksPage() {
     });
   };
 
-  const addSubtask = (task, title) => updateMutation.mutateAsync({
-    id: task._id,
-    data: { subtasks: [...getTaskSubtasks(task), { title, completed: false }] },
+  const toggleTaskCompletion = (id, shouldComplete) => {
+    if (shouldComplete) completeMutation.mutate(id);
+    else updateMutation.mutate({ id, data: { status: 'todo' } });
+  };
+
+  const addSubtask = (parentTaskId, data) => subtaskMutation.mutateAsync({
+    action: 'add',
+    taskId: parentTaskId,
+    data,
   });
 
-  const updateSubtask = (task, index, completed) => {
-    const subtasks = getTaskSubtasks(task).map((subtask, subtaskIndex) => (
-      subtaskIndex === index ? { ...subtask, completed } : subtask
-    ));
-    updateMutation.mutate({ id: task._id, data: { subtasks } });
-  };
+  const updateSubtask = (parentTaskId, subtaskId, data) => subtaskMutation.mutateAsync({
+    action: 'update',
+    taskId: parentTaskId,
+    subtaskId,
+    data,
+  });
+
+  const removeSubtask = (parentTaskId, subtaskId) => subtaskMutation.mutateAsync({
+    action: 'delete',
+    taskId: parentTaskId,
+    subtaskId,
+  });
 
   if (isPending) {
     return (
@@ -364,19 +393,34 @@ export default function TasksPage() {
         className="group h-[46px] border-b border-[var(--color-line)] transition-colors hover:bg-[var(--color-hover)] motion-reduce:transition-none"
       >
         <td className="w-10 px-3 py-1.5">
-          <h1></h1>
+          {task.taskType === 'complex' ? (
+            <span className="text-xs text-[var(--color-muted)]" aria-label={`${task.progress?.percentage || 0}% complete`}>
+              {task.progress?.percentage || 0}%
+            </span>
+          ) : (
+            <input
+              type="checkbox"
+              checked={task.status === 'done'}
+              disabled={completeMutation.isPending || updateMutation.isPending}
+              aria-label={`${task.status === 'done' ? 'Reopen' : 'Complete'} ${task.title}`}
+              onChange={(event) => toggleTaskCompletion(task._id, event.target.checked)}
+              className="h-4 w-4 accent-[var(--color-accent)]"
+            />
+          )}
         </td>
         <td className="min-w-[220px] px-3 py-1.5">
           <div className="flex items-center gap-2">
-            <button
-              type="button"
-              aria-label={`${isExpanded ? 'Collapse' : 'Expand'} subtasks for ${task.title}`}
-              aria-expanded={isExpanded}
-              onClick={() => toggleSubtasks(task._id)}
-              className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded text-[var(--color-faint)] transition-colors hover:bg-[var(--color-active)] hover:text-[var(--color-text)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--color-accent)] motion-reduce:transition-none"
-            >
-              <span aria-hidden="true" className={`transition-transform motion-reduce:transition-none ${isExpanded ? 'rotate-90' : ''}`}>›</span>
-            </button>
+            {task.taskType === 'complex' ? (
+              <button
+                type="button"
+                aria-label={`${isExpanded ? 'Collapse' : 'Expand'} subtasks for ${task.title}`}
+                aria-expanded={isExpanded}
+                onClick={() => toggleSubtasks(task._id)}
+                className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded text-[var(--color-faint)] transition-colors hover:bg-[var(--color-active)] hover:text-[var(--color-text)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--color-accent)] motion-reduce:transition-none"
+              >
+                <span aria-hidden="true" className={`transition-transform motion-reduce:transition-none ${isExpanded ? 'rotate-90' : ''}`}>›</span>
+              </button>
+            ) : <span className="w-6 shrink-0" />}
             <button
               type="button"
               onClick={() => openTaskPanel(task)}
@@ -454,7 +498,7 @@ export default function TasksPage() {
       </motion.tr>
     );
 
-    if (!isExpanded) return [row];
+    if (task.taskType !== 'complex' || !isExpanded) return [row];
 
     return [
       row,
@@ -468,14 +512,19 @@ export default function TasksPage() {
       >
         <td colSpan={6} className="px-3 py-1">
           <div className="ml-10 border-l border-[var(--color-line)] pl-3">
-            {(task.subtasks || []).map((subtask, index) => (
-              <label key={`${index}-${subtask.title}`} className="flex min-h-[38px] items-center gap-2 text-sm">
+            {(task.subtasks || []).map((subtask) => (
+              <label key={subtask._id} className="flex min-h-[38px] items-center gap-2 text-sm">
                 <input
                   type="checkbox"
                   checked={Boolean(subtask.completed)}
-                  disabled={updateMutation.isPending}
-                  aria-label={`Complete subtask ${subtask.title}`}
-                  onChange={(event) => updateSubtask(task, index, event.target.checked)}
+                  disabled={subtaskMutation.isPending}
+                  aria-label={`${subtask.completed ? 'Reopen' : 'Complete'} subtask ${subtask.title}`}
+                  onChange={(event) => subtaskMutation.mutate({
+                    action: 'update',
+                    taskId: task._id,
+                    subtaskId: subtask._id,
+                    data: { completed: event.target.checked },
+                  })}
                   className="h-3.5 w-3.5 accent-[var(--color-accent)]"
                 />
                 <span className={subtask.completed ? 'text-[var(--color-muted)] line-through' : 'text-[var(--color-text)]'}>
@@ -485,7 +534,7 @@ export default function TasksPage() {
             ))}
             <InlineAddRow
               noun="subtask"
-              onSubmit={(title) => addSubtask(task, title)}
+              onSubmit={(title) => addSubtask(task._id, { title })}
               formatErrorMessage={(mutationError) => getApiErrorMessage(mutationError, 'Could not add subtask.')}
               onError={(mutationError) => showToast(getApiErrorMessage(mutationError, 'Could not add subtask.'))}
               className="max-w-md"
@@ -506,13 +555,19 @@ export default function TasksPage() {
         <SplitNewButton
           label="New"
           onClick={openCreatePanel}
-          options={[{ label: 'New task with details', onSelect: openCreatePanel }]}
+          options={[
+            { label: 'New Normal Task', onSelect: () => openCreatePanel('normal') },
+            { label: 'New Complex Task', onSelect: () => openCreatePanel('complex') },
+          ]}
         />
       </header>
 
-      {(completeMutation.error || deleteMutation.error) && (
+      {(completeMutation.error || updateMutation.error || subtaskMutation.error || deleteMutation.error) && (
         <p role="alert" className="text-sm text-[var(--color-danger)]">
-          {getApiErrorMessage(completeMutation.error || deleteMutation.error, 'Could not update tasks.')}
+          {getApiErrorMessage(
+            completeMutation.error || updateMutation.error || subtaskMutation.error || deleteMutation.error,
+            'Could not update tasks.'
+          )}
         </p>
       )}
 
@@ -558,16 +613,20 @@ export default function TasksPage() {
             className="flex min-w-0 flex-col gap-2 rounded-[var(--radius-card)] border border-[var(--color-line)] bg-[var(--color-surface)] p-3"
           >
             <div className="flex min-w-0 items-start gap-2">
-              <label className="grid min-h-11 min-w-11 shrink-0 place-items-center">
+              {task.taskType === 'complex' ? (
+                <span className="grid min-h-11 min-w-11 shrink-0 place-items-center text-xs text-[var(--color-muted)]">
+                  {task.progress?.completed || 0}/{task.progress?.total || 0}
+                </span>
+              ) : <label className="grid min-h-11 min-w-11 shrink-0 place-items-center">
                 <input
                   type="checkbox"
                   checked={task.status === 'done'}
-                  disabled={task.status === 'done' || completeMutation.isPending}
-                  aria-label={`Complete ${task.title}`}
-                  onChange={() => completeMutation.mutate(task._id)}
+                  disabled={completeMutation.isPending || updateMutation.isPending}
+                  aria-label={`${task.status === 'done' ? 'Reopen' : 'Complete'} ${task.title}`}
+                  onChange={(event) => toggleTaskCompletion(task._id, event.target.checked)}
                   className="h-5 w-5 accent-[var(--color-accent)] disabled:cursor-not-allowed"
                 />
-              </label>
+              </label>}
               <button
                 type="button"
                 onClick={() => openTaskPanel(task)}
@@ -595,6 +654,9 @@ export default function TasksPage() {
               />
             </div>
             <div className="flex flex-wrap items-center gap-2 pl-7 text-xs">
+              <span className="rounded-full bg-[var(--color-surface-2)] px-2.5 py-1 text-[var(--color-muted)]">
+                {task.taskType === 'complex' ? `Complex · ${task.progress?.percentage || 0}%` : 'Normal'}
+              </span>
               <span className="rounded-full bg-[var(--color-surface-2)] px-2.5 py-1 text-[var(--color-muted)]">
                 Priority · {task.priority || 'medium'}
               </span>
@@ -626,13 +688,29 @@ export default function TasksPage() {
         <CountFooter count={tasks.length} columnCount={6} />
       </NotionTable>
 
-      <InlineAddRow
-        noun="task"
-        placeholder="Task name"
-        onSubmit={(title) => createMutation.mutateAsync({ title })}
-        formatErrorMessage={(mutationError) => getApiErrorMessage(mutationError, 'Could not add task.')}
-        onError={(mutationError) => showToast(getApiErrorMessage(mutationError, 'Could not add task.'))}
-      />
+      <div className="max-w-md space-y-2">
+        <label className="block text-xs font-medium text-[var(--color-muted)]" htmlFor="quick-task-type">Quick task type</label>
+        <select
+          id="quick-task-type"
+          value={quickTaskType}
+          onChange={(event) => setQuickTaskType(event.target.value)}
+          className="w-full rounded-[var(--radius-control)] border border-[var(--color-line)] bg-[var(--color-surface)] px-3 py-2 text-sm text-[var(--color-text)]"
+        >
+          <option value="">Select a task type</option>
+          <option value="normal">Normal Task</option>
+          <option value="complex">Complex Task</option>
+        </select>
+        <InlineAddRow
+          noun="task"
+          placeholder="Task name"
+          onSubmit={(title) => {
+            if (!quickTaskType) throw new Error('Select a task type before adding a task.');
+            return createMutation.mutateAsync({ title, taskType: quickTaskType });
+          }}
+          formatErrorMessage={(mutationError) => getApiErrorMessage(mutationError, 'Could not add task.')}
+          onError={(mutationError) => showToast(getApiErrorMessage(mutationError, 'Could not add task.'))}
+        />
+      </div>
 
       <TaskDetailPanel
         open={isCreatePanelOpen || Boolean(taskId)}
@@ -642,13 +720,18 @@ export default function TasksPage() {
         onRetry={() => refetchTask()}
         onClose={closeTaskPanel}
         onSave={saveTaskDetails}
+        initialTaskType={createTaskType}
         onSaved={(savedTask) => {
           if (savedTask?._id) queryClient.setQueryData(['tasks', 'detail', savedTask._id], savedTask);
         }}
-        onComplete={(id) => completeMutation.mutate(id)}
+        onToggleCompletion={toggleTaskCompletion}
+        onAddSubtask={addSubtask}
+        onUpdateSubtask={updateSubtask}
+        onDeleteSubtask={removeSubtask}
         onError={(mutationError) => showToast(getApiErrorMessage(mutationError, 'Could not save task details.'))}
         isPending={isCreatePanelOpen ? createMutation.isPending : updateMutation.isPending}
-        isCompleting={completeMutation.isPending}
+        isCompleting={completeMutation.isPending || updateMutation.isPending}
+        isSubtaskPending={subtaskMutation.isPending}
         initialMode={detailInitialMode}
       />
 

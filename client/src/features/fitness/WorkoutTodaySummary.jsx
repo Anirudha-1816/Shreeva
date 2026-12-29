@@ -43,7 +43,7 @@ export default function WorkoutTodaySummary({ units = 'metric' }) {
 
     const today = startOfDay(new Date());
     const firstDay = new Date(today);
-    firstDay.setDate(today.getDate() - 6);
+    firstDay.setDate(today.getDate() - today.getDay());
     const tomorrow = new Date(today);
     tomorrow.setDate(today.getDate() + 1);
     const isInWeek = (value) => {
@@ -71,13 +71,14 @@ export default function WorkoutTodaySummary({ units = 'metric' }) {
     ), 0);
 
     const dayItems = Array.from({ length: 7 }, (_, index) => {
-      const date = new Date(today);
-      date.setDate(today.getDate() - (6 - index));
+      const date = new Date(firstDay);
+      date.setDate(firstDay.getDate() + index);
       const key = dateKey(date);
-      const completed = sessions.some((session) => (
+      const isToday = key === dateKey(today);
+      const completed = date <= today && (sessions.some((session) => (
         dateKey(session.endedAt || session.startedAt) === key
-      )) || legacy.some((workout) => dateKey(workout.workoutDate) === key);
-      return { key, date, completed };
+      )) || legacy.some((workout) => dateKey(workout.workoutDate) === key));
+      return { key, date, completed, isToday };
     });
 
     return {
@@ -124,7 +125,7 @@ export default function WorkoutTodaySummary({ units = 'metric' }) {
     <section className="space-y-3">
       <div className="grid gap-3 sm:grid-cols-3">
         <Card className="p-4">
-          <p className="text-xs text-[var(--color-muted)]">Completed days this week</p>
+          <p className="text-xs text-[var(--color-muted)]">Days in Motion</p>
           <p className="mt-1 text-xl font-semibold text-white">{summary.completedDays} / 7</p>
         </Card>
         <Card className="p-4">
@@ -133,16 +134,11 @@ export default function WorkoutTodaySummary({ units = 'metric' }) {
             {summary.lastWorkout ? summary.lastWorkout.toLocaleDateString() : 'No workout logged'}
           </p>
         </Card>
-        <Card className="p-4">
-          <p className="text-xs text-[var(--color-muted)]">Weekly weighted volume</p>
-          <p className="mt-1 text-xl font-semibold text-white">
-            {Number(displayedVolume.toFixed(1))} {displayUnit}
-          </p>
-        </Card>
+       
       </div>
       <Card className="p-4">
         <div className="flex items-center justify-between gap-3">
-          <h2 className="font-medium text-white">Last 7 days</h2>
+          <h2 className="font-medium text-white">This week !</h2>
           <span className="text-xs text-[var(--color-muted)]">
             {summary.completedDays} completed {summary.completedDays === 1 ? 'day' : 'days'}
           </span>
@@ -151,16 +147,22 @@ export default function WorkoutTodaySummary({ units = 'metric' }) {
           {summary.dayItems.map((day) => (
             <li key={day.key} className="text-center">
               <span className="block text-[10px] uppercase text-[var(--color-muted)]">
-                {day.date.toLocaleDateString(undefined, { weekday: 'short' })}
+                <span
+                  aria-current={day.isToday ? 'date' : undefined}
+                  className={day.isToday ? 'font-bold text-[var(--color-accent)]' : ''}
+                >
+                  {day.date.toLocaleDateString(undefined, { weekday: 'short' })}
+                </span>
               </span>
+              
               <span
-                aria-label={`${day.date.toLocaleDateString()}: ${day.completed ? 'workout logged' : 'no workout logged'}`}
+                aria-label={`${day.date.toLocaleDateString()}: ${day.isToday ? 'today, ' : ''}${day.completed ? 'workout logged' : 'no workout logged'}`}
                 title={day.date.toLocaleDateString()}
                 className={`mx-auto mt-1 block h-3 w-3 rounded-full border ${
                   day.completed
                     ? 'border-[var(--color-accent)] bg-[var(--color-accent)]'
                     : 'border-[var(--color-line)] bg-transparent'
-                }`}
+                } ${day.isToday ? 'ring-2 ring-[var(--color-warning)] ring-offset-1 ring-offset-[var(--color-surface)]' : ''}`}
               />
             </li>
           ))}

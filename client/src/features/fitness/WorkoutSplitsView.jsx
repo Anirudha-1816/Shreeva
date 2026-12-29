@@ -233,7 +233,7 @@ export default function WorkoutSplitsView() {
               Back to training plans
             </button>
             <h2 className="mt-2 text-xl font-semibold text-white">{selectedPredefinedSplit.name}</h2>
-            <p className="text-sm text-[var(--color-muted)]">Ready-made training plan</p>
+            <p className="text-sm text-[var(--color-muted)]">Splits</p>
           </div>
           <Button
             variant="primary"
@@ -302,10 +302,10 @@ export default function WorkoutSplitsView() {
       <div className="mx-auto max-w-5xl space-y-5">
         <div>
           <h2 className="text-xl font-semibold text-white">
-            {formMode ? (formMode === 'edit' ? 'Edit your training plan' : 'Create a training plan') : 'Training plans'}
+            {formMode ? (formMode === 'edit' ? 'Edit your training plan' : 'Create a training plan') : 'Training programs'}
           </h2>
           {!formMode && (
-            <p className="mt-1 text-sm text-[var(--color-muted)]">Start with a ready-made plan or build one around your goals.</p>
+            <p className="mt-1 text-sm text-[var(--color-muted)]">Start with a curated plan or build one around your goals.</p>
           )}
         </div>
 
@@ -442,12 +442,12 @@ export default function WorkoutSplitsView() {
           <div className="space-y-6">
             <Card className="space-y-4 p-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <h3 className="font-medium text-white">Ready-made plans</h3>
+                <h3 className="font-medium text-white">Splits</h3>
                 <Button variant="primary" onClick={startCreate}>Create your own plan</Button>
               </div>
               {predefinedSplitsError ? (
                 <div role="alert" className="text-sm text-[var(--color-danger)]">
-                  <p>{getApiErrorMessage(predefinedSplitsError, 'Could not load ready-made plans. Please try again.')}</p>
+                  <p>{getApiErrorMessage(predefinedSplitsError, 'Could not load ready-made splits. Please try again.')}</p>
                   <button type="button" className="mt-1 underline" onClick={() => refetchPredefinedSplits()}>
                     Try again
                   </button>
@@ -456,13 +456,13 @@ export default function WorkoutSplitsView() {
                 <>
                   <Input
                     as="select"
-                    label="Choose a ready-made plan"
+                    label="Choose a ready-made split"
                     value={selectedPredefinedId}
                     onChange={(event) => setSelectedPredefinedId(event.target.value)}
                     disabled={predefinedSplitsPending}
                   >
                     <option value="">
-                      {predefinedSplitsPending ? 'Loading ready-made plans...' : 'Select a plan'}
+                      {predefinedSplitsPending ? 'Loading ready-made splits...' : 'Select a split to preview'}
                     </option>
                     {predefinedSplits.map((split) => (
                       <option key={split.id} value={split.id}>{split.name}</option>

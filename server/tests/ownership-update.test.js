@@ -272,7 +272,9 @@ test('predefined workout plans can be activated on any weekday', async () => {
 });
 
 test('task reads are owner-scoped and another users task is not found', async () => {
+  const originalUpdateMany = Task.updateMany;
   const originalFindOne = Task.findOne;
+  Task.updateMany = async () => ({ modifiedCount: 0 });
   Task.findOne = () => ({
     populate: () => ({
       lean: async () => null,
@@ -284,6 +286,7 @@ test('task reads are owner-scoped and another users task is not found', async ()
       (error) => error.statusCode === 404 && error.message === 'Task not found'
     );
   } finally {
+    Task.updateMany = originalUpdateMany;
     Task.findOne = originalFindOne;
   }
 });

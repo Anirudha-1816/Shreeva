@@ -238,8 +238,7 @@ export default function WorkoutSessionsView({
   isTodaySkipped,
   timeZone,
   weightUnit,
-  pendingExerciseId,
-  onPendingExerciseConsumed,
+  onLogProgress,
   onSkipExercise,
   onWorkoutChanged,
 }) {
@@ -831,31 +830,6 @@ export default function WorkoutSessionsView({
     setSelectedExerciseId('');
     return true;
   }, [exercises, replaceDraft, storeDraft]);
-
-  const pendingExerciseHandledRef = useRef('');
-  useEffect(() => {
-    if (!pendingExerciseId) {
-      pendingExerciseHandledRef.current = '';
-      return;
-    }
-    if (
-      pendingExerciseHandledRef.current === pendingExerciseId
-      || !draft
-      || exercisesQuery.isPending
-      || exercisesQuery.error
-    ) return;
-    if (addExerciseById(pendingExerciseId)) {
-      pendingExerciseHandledRef.current = pendingExerciseId;
-      onPendingExerciseConsumed?.();
-    }
-  }, [
-    addExerciseById,
-    draft,
-    exercisesQuery.error,
-    exercisesQuery.isPending,
-    onPendingExerciseConsumed,
-    pendingExerciseId,
-  ]);
 
   const updateExercise = (exerciseIndex, changes) => {
     editSession((session) => replaceDraftExercise(
@@ -1450,60 +1424,7 @@ export default function WorkoutSessionsView({
               </Card>
             ))}
           </div>
-          <div className="flex flex-wrap items-end gap-2">
-            <div className="min-w-[220px] flex-1">
-              <Input
-                label="Search exercises"
-                value={exerciseSearch}
-                onChange={(event) => setExerciseSearch(event.target.value)}
-                placeholder="Search the exercise library"
-              />
-            </div>
-            <Input
-              as="select"
-              label="Muscle group"
-              value={muscleGroupFilter}
-              onChange={(event) => setMuscleGroupFilter(event.target.value)}
-            >
-              <option value="all">All groups</option>
-              {['chest', 'back', 'legs', 'shoulders', 'arms', 'core', 'cardio', 'full_body'].map((group) => (
-                <option key={group} value={group}>{group.replace('_', ' ')}</option>
-              ))}
-            </Input>
-            <Input
-              as="select"
-              label="Equipment"
-              value={equipmentFilter}
-              onChange={(event) => setEquipmentFilter(event.target.value)}
-            >
-              <option value="all">All equipment</option>
-              {['barbell', 'dumbbell', 'kettlebell', 'bodyweight', 'machine', 'resistance_band', 'none'].map((equipment) => (
-                <option key={equipment} value={equipment}>{equipment.replace('_', ' ')}</option>
-              ))}
-            </Input>
-            <div className="min-w-[220px] flex-1">
-              <Input
-                as="select"
-                label="Add an exercise"
-                value={selectedExerciseId}
-                onChange={(event) => setSelectedExerciseId(event.target.value)}
-                disabled={exercisesQuery.isPending || Boolean(exercisesQuery.error)}
-              >
-                <option value="">Choose from exercise library</option>
-                {visibleExercises.map((exercise) => (
-                  <option key={exercise._id} value={exercise._id}>{exercise.name}</option>
-                ))}
-              </Input>
-            </div>
-            <Button
-              type="button"
-              variant="secondary"
-              disabled={!selectedExerciseId || Boolean(working)}
-              onClick={addExercise}
-            >
-              Add exercise
-            </Button>
-          </div>
+          
           {exercisesQuery.error && (
             <p role="alert" className="text-sm text-[var(--color-danger)]">
               {getApiErrorMessage(exercisesQuery.error, 'Could not load the exercise library.')}
@@ -1610,11 +1531,16 @@ export default function WorkoutSessionsView({
           </div>
         </Card>
       ) : completedWorkoutToday ? (
-        <Card className="space-y-2 border border-[var(--color-success)]/30 p-5" role="status">
-          <h2 className="text-lg font-semibold text-[var(--color-text)]">You completed today’s workout</h2>
-          <p className="text-sm text-[var(--color-muted)]">
-            Great work. Your next workout will be available tomorrow.
-          </p>
+        <Card className="flex flex-wrap items-center justify-between gap-4 border border-[var(--color-success)]/30 p-5" role="status">
+          <div className="space-y-2">
+            <h2 className="text-lg font-semibold text-[var(--color-text)]">You Made It Count!</h2>
+            <p className="text-sm text-[var(--color-muted)]">
+              Every session brings you closer to your goals. See you tomorrow.
+            </p>
+          </div>
+          <Button type="button" variant="accent" onClick={onLogProgress}>
+            Log your progress
+          </Button>
         </Card>
       ) : (
         <>
@@ -1676,7 +1602,7 @@ export default function WorkoutSessionsView({
                 }
                 onClick={() => beginSession('empty')}
               >
-                Start empty workout
+                Not feeling the plan? Go Your Own Way!
               </Button>
               <Button
                 type="button"
@@ -1695,7 +1621,7 @@ export default function WorkoutSessionsView({
                   setSkipDialogMode('today');
                 }}
               >
-                Skip today
+                Take a Rest Day
               </Button>
               {latestCompletedSession && (
                 <Button
@@ -1797,7 +1723,7 @@ export default function WorkoutSessionsView({
             className="max-h-[calc(100dvh-2rem)] w-full max-w-md overflow-y-auto rounded-xl border border-[var(--color-line)] bg-[var(--color-surface)] p-4 shadow-2xl sm:p-6"
           >
             <h2 id="workout-summary-title" className="text-lg font-semibold text-white">
-              Workout saved
+              Well Earned !
             </h2>
             <dl className="mt-4 grid grid-cols-2 gap-3 text-sm">
               <div>
@@ -1812,16 +1738,7 @@ export default function WorkoutSessionsView({
                 <dt className="text-[var(--color-muted)]">Completed sets</dt>
                 <dd className="mt-1 text-white">{completionSummary.setCount}</dd>
               </div>
-              <div>
-                <dt className="text-[var(--color-muted)]">Weighted volume</dt>
-                <dd className="mt-1 text-white">
-                  {Number((
-                    selectedWeightUnit === 'lbs'
-                      ? completionSummary.volumeKg * LBS_PER_KG
-                      : completionSummary.volumeKg
-                  ).toFixed(1))} {selectedWeightUnit}
-                </dd>
-              </div>
+             
             </dl>
             {completionSummary.xpAwarded > 0 && (
               <p className="mt-4 text-sm text-[var(--color-muted)]">
@@ -1829,7 +1746,7 @@ export default function WorkoutSessionsView({
               </p>
             )}
             <p className="mt-4 text-xs text-[var(--color-muted)]">
-              Personal records are not included because the finish response does not return them.
+              Personal records are not available this feature is still in development.
             </p>
             <div className="mt-6 flex justify-end">
               <Button type="button" variant="primary" onClick={() => setCompletionSummary(null)}>
@@ -1885,7 +1802,7 @@ export default function WorkoutSessionsView({
             </fieldset>
             <div className="mt-6 flex flex-wrap justify-end gap-3">
               <Button type="button" variant="secondary" onClick={cancelSkip}>
-                Keep logging
+                Stay committed !
               </Button>
               <Button
                 type="button"

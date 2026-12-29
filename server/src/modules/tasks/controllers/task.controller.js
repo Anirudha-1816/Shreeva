@@ -34,6 +34,31 @@ export const completeTask = asyncHandler(async (req, res) => {
   res.json({ success: true, data: result });
 });
 
+export const getSubtasks = asyncHandler(async (req, res) => {
+  const subtasks = await taskService.getSubtasks(req.user._id, req.params.id);
+  res.json({ success: true, data: subtasks });
+});
+
+export const addSubtask = asyncHandler(async (req, res) => {
+  const task = await taskService.addSubtask(req.user._id, req.params.id, req.body);
+  res.status(201).json({ success: true, data: task });
+});
+
+export const updateSubtask = asyncHandler(async (req, res) => {
+  const task = await taskService.updateSubtask(
+    req.user._id,
+    req.params.id,
+    req.params.subtaskId,
+    req.body
+  );
+  res.json({ success: true, data: task });
+});
+
+export const deleteSubtask = asyncHandler(async (req, res) => {
+  const task = await taskService.deleteSubtask(req.user._id, req.params.id, req.params.subtaskId);
+  res.json({ success: true, data: task });
+});
+
 export const updateTask = asyncHandler(async (req, res) => {
   const { id } = req.params;
   const task = await taskService.updateTask(req.user._id, id, req.body);

@@ -76,7 +76,7 @@ export function TaskTimeLeft({ task, active = true, compact = false }) {
       {!compact && result.state !== 'none' && (
         <p className="mt-1.5 text-sm opacity-90">{result.subtitle}</p>
       )}
-      {!compact && result.state === 'active' && (
+      {!compact && result.state === 'active' && result.progress !== null && (
         <div
           className="mt-4 h-1.5 overflow-hidden rounded-full bg-[var(--color-line)]"
           role="progressbar"

@@ -1,5 +1,6 @@
 import { User } from '../../auth/models/user.model.js';
 import { Task } from '../../tasks/models/task.model.js';
+import { normalizeLegacyTasks } from '../../tasks/services/taskService.js';
 import { Habit } from '../../habits/models/habit.model.js';
 import { HabitLog } from '../../habits/models/habitLog.model.js';
 import {
@@ -399,6 +400,7 @@ const toDateSeries = (rows, range, field) => (
 );
 
 export const getSummary = async (userId) => {
+  await normalizeLegacyTasks(userId);
   const startOfDay = startOfUtcDay();
   const startOfTomorrow = startOfNextUtcDay(startOfDay);
 
@@ -475,6 +477,8 @@ export const getDashboardAnalytics = async (userId, rangeName = '30d', now = new
     notes: moduleEnabled('notes'),
     leaderboard: moduleEnabled('leaderboard'),
   };
+
+  if (include.tasks) await normalizeLegacyTasks(userId);
 
   const operations = [
     UserXp.findOne({ userId }).select('totalXp streak').lean(),

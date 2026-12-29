@@ -53,11 +53,18 @@ function formatDeadlineSubtitle(deadline, now) {
 
 function calculateProgress(createdAt, deadline, now) {
   const created = new Date(createdAt);
-  if (Number.isNaN(created.getTime())) return 0;
+  if (Number.isNaN(created.getTime())) return null;
   const duration = deadline.getTime() - created.getTime();
   if (duration <= 0) return 100;
   const elapsed = now.getTime() - created.getTime();
   return Math.max(0, Math.min(100, (elapsed / duration) * 100));
+}
+
+function getRemainingTone(remainingPercent) {
+  if (remainingPercent === null) return 'neutral';
+  if (remainingPercent <= 30) return 'danger';
+  if (remainingPercent < 50) return 'warning';
+  return 'success';
 }
 
 export function calculateTaskTimeLeft(task, now = new Date()) {
@@ -87,18 +94,19 @@ export function calculateTaskTimeLeft(task, now = new Date()) {
       label: overdueLabel,
       subtitle: formatDeadlineSubtitle(deadline, now),
       progress: 100,
+      remainingPercent: 0,
     };
   }
 
-  let tone = 'success';
-  if (difference <= 3 * MS_PER_HOUR) tone = 'danger';
-  else if (difference <= 24 * MS_PER_HOUR) tone = 'warning';
+  const progress = calculateProgress(task?.createdAt, deadline, now);
+  const remainingPercent = progress === null ? null : Math.max(0, 100 - progress);
 
   return {
     state: 'active',
-    tone,
+    tone: getRemainingTone(remainingPercent),
     label: formatDuration(difference),
     subtitle: formatDeadlineSubtitle(deadline, now),
-    progress: calculateProgress(task?.createdAt, deadline, now),
+    progress,
+    remainingPercent,
   };
 }

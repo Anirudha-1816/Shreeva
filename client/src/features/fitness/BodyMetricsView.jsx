@@ -387,7 +387,11 @@ function MetricRowMenu({
   );
 }
 
-export default function BodyMetricsView({ units = 'metric', active = true }) {
+export default function BodyMetricsView({
+  units = 'metric',
+  active = true,
+  logRequest = 0,
+}) {
   const queryClient = useQueryClient();
   const isImperial = units === 'imperial';
   const unit = isImperial ? 'lb' : 'kg';
@@ -419,6 +423,14 @@ export default function BodyMetricsView({ units = 'metric', active = true }) {
   const [saveResult, setSaveResult] = useState(null);
   const [notice, setNotice] = useState('');
   const reducedMotion = useReducedMotion();
+  const handledLogRequest = useRef(logRequest);
+
+  useEffect(() => {
+    if (!active || handledLogRequest.current === logRequest) return;
+    handledLogRequest.current = logRequest;
+    setView('log');
+    setShowQuickLog(true);
+  }, [active, logRequest]);
 
   const {
     data: metrics = [],
@@ -820,7 +832,7 @@ export default function BodyMetricsView({ units = 'metric', active = true }) {
         role="tabpanel"
         aria-labelledby={`body-metrics-tab-${view}`}
         tabIndex={0}
-        className="outline-none"
+        className="max-h-[min(55dvh,42rem)] overflow-y-auto overscroll-y-contain pr-1 outline-none"
       >
       {view === 'overview' && (
         <div className="space-y-5">

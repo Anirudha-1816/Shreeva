@@ -92,12 +92,13 @@ function DetailIcon({ type }) {
   );
 }
 
-function createDraft(task) {
+function createDraft(task, initialTaskType = '') {
   const goalId = typeof task?.goalId === 'object'
     ? task.goalId?._id || ''
     : task?.goalId || '';
   return {
     title: task?.title || '',
+    taskType: task?.taskType || initialTaskType,
     notes: task?.notes || '',
     dueDate: formatDateForInput(task?.dueDate),
     dueTime: task?.dueTime || '',
@@ -105,7 +106,11 @@ function createDraft(task) {
     status: task?.status || 'todo',
     tagsText: task?.tags?.join(', ') || '',
     subtasks: (task?.subtasks || []).map((subtask) => ({
+      _id: subtask._id,
       title: subtask.title,
+      description: subtask.description || '',
+      dueDate: formatDateForInput(subtask.dueDate),
+      dueTime: subtask.dueTime || '',
       completed: Boolean(subtask.completed),
     })),
     recurringEnabled: Boolean(task?.recurring?.enabled),
@@ -122,9 +127,11 @@ function cleanTags(tagsText) {
 function makePayload(draft, task) {
   const title = draft.title.trim();
   const tags = cleanTags(draft.tagsText);
-  const subtasks = draft.subtasks.map(({ title: subtaskTitle, completed }) => ({
+  const subtasks = draft.subtasks.map(({ title: subtaskTitle, description, dueDate, dueTime }) => ({
     title: subtaskTitle.trim(),
-    completed: Boolean(completed),
+    ...(description.trim() ? { description: description.trim() } : {}),
+    ...(dueDate ? { dueDate } : {}),
+    ...(dueTime ? { dueTime } : {}),
   }));
   const recurring = {
     enabled: draft.recurringEnabled,
@@ -133,13 +140,13 @@ function makePayload(draft, task) {
   };
 
   if (!task) {
-    const payload = { title };
+    const payload = { title, taskType: draft.taskType };
     if (draft.notes.trim()) payload.notes = draft.notes.trim();
     if (draft.dueDate) payload.dueDate = draft.dueDate;
     if (draft.dueTime) payload.dueTime = draft.dueTime;
     if (draft.priority !== 'medium') payload.priority = draft.priority;
     if (tags.length) payload.tags = tags;
-    if (subtasks.length) payload.subtasks = subtasks;
+    if (draft.taskType === 'complex' && subtasks.length) payload.subtasks = subtasks;
     if (recurring.enabled || recurring.frequency !== 'daily' || recurring.until) payload.recurring = recurring;
     if (draft.goalId) payload.goalId = draft.goalId;
     return payload;
@@ -151,9 +158,8 @@ function makePayload(draft, task) {
     dueDate: draft.dueDate || null,
     dueTime: draft.dueTime || null,
     priority: draft.priority,
-    ...(task.status === 'done' ? {} : { status: draft.status }),
+    ...(task.taskType === 'complex' || task.status === 'done' ? {} : { status: draft.status }),
     tags,
-    subtasks,
     recurring,
     goalId: draft.goalId || null,
   };
@@ -168,17 +174,26 @@ export function TaskDetailPanel({
   onClose,
   onSave,
   onSaved,
-  onComplete,
+  onToggleCompletion,
+  onAddSubtask,
+  onUpdateSubtask,
+  onDeleteSubtask,
   onError,
   isPending = false,
   isCompleting = false,
+  isSubtaskPending = false,
+  initialTaskType = '',
   initialMode = 'view',
 }) {
   const [mode, setMode] = useState(task ? initialMode : 'create');
-  const [draft, setDraft] = useState(() => createDraft(task));
-  const [baseline, setBaseline] = useState(() => createDraft(task));
+  const [draft, setDraft] = useState(() => createDraft(task, initialTaskType));
+  const [baseline, setBaseline] = useState(() => createDraft(task, initialTaskType));
   const [errorMessage, setErrorMessage] = useState('');
   const [discardOpen, setDiscardOpen] = useState(false);
+  const [editingSubtaskId, setEditingSubtaskId] = useState('');
+  const [editSubtaskDraft, setEditSubtaskDraft] = useState(null);
+  const [subtaskToDelete, setSubtaskToDelete] = useState(null);
+  const [newSubtask, setNewSubtask] = useState({ title: '', description: '', dueDate: '', dueTime: '' });
   const titleInputRef = useRef(null);
   const isCreate = !task;
 
@@ -190,13 +205,17 @@ export function TaskDetailPanel({
 
   useEffect(() => {
     if (!open) return;
-    const nextDraft = createDraft(task);
+    const nextDraft = createDraft(task, initialTaskType);
     setDraft(nextDraft);
     setBaseline(nextDraft);
     setErrorMessage('');
     setDiscardOpen(false);
     setMode(task ? initialMode : 'create');
-  }, [open, task?._id, initialMode]);
+    setEditingSubtaskId('');
+    setEditSubtaskDraft(null);
+    setSubtaskToDelete(null);
+    setNewSubtask({ title: '', description: '', dueDate: '', dueTime: '' });
+  }, [open, task?._id, initialMode, initialTaskType]);
 
   const updateDraft = (field, value) => {
     setDraft((current) => ({ ...current, [field]: value }));
@@ -215,7 +234,7 @@ export function TaskDetailPanel({
   };
 
   const enterEdit = () => {
-    const nextDraft = createDraft(task);
+    const nextDraft = createDraft(task, initialTaskType);
     setDraft(nextDraft);
     setBaseline(nextDraft);
     setErrorMessage('');
@@ -226,7 +245,7 @@ export function TaskDetailPanel({
     if (isDirty) {
       setDiscardOpen(true);
     } else {
-      setDraft(createDraft(task));
+      setDraft(createDraft(task, initialTaskType));
       setErrorMessage('');
       setMode('view');
     }
@@ -238,6 +257,10 @@ export function TaskDetailPanel({
       setErrorMessage('Task name is required.');
       return;
     }
+    if (isCreate && !draft.taskType) {
+      setErrorMessage('Choose a task type before creating the task.');
+      return;
+    }
 
     try {
       const savedTask = await onSave(makePayload(draft, isCreate ? null : task));
@@ -245,7 +268,7 @@ export function TaskDetailPanel({
       if (isCreate) {
         onClose();
       } else {
-        const nextDraft = createDraft(savedTask || { ...task, ...draft });
+        const nextDraft = createDraft(savedTask || { ...task, ...draft }, initialTaskType);
         setDraft(nextDraft);
         setBaseline(nextDraft);
         setMode('view');
@@ -253,6 +276,81 @@ export function TaskDetailPanel({
       onSaved?.(savedTask);
     } catch (error) {
       setErrorMessage(getApiErrorMessage(error, `Could not ${isCreate ? 'add' : 'save'} this task.`));
+      onError?.(error);
+    }
+  };
+
+  const saveNewSubtask = async (event) => {
+    event.preventDefault();
+    if (!newSubtask.title.trim()) {
+      setErrorMessage('Subtask name is required.');
+      return;
+    }
+    try {
+      await onAddSubtask?.(task._id, {
+        title: newSubtask.title.trim(),
+        ...(newSubtask.description.trim() ? { description: newSubtask.description.trim() } : {}),
+        ...(newSubtask.dueDate ? { dueDate: newSubtask.dueDate } : {}),
+        ...(newSubtask.dueTime ? { dueTime: newSubtask.dueTime } : {}),
+      });
+      setNewSubtask({ title: '', description: '', dueDate: '', dueTime: '' });
+      setErrorMessage('');
+    } catch (error) {
+      setErrorMessage(getApiErrorMessage(error, 'Could not add this subtask.'));
+      onError?.(error);
+    }
+  };
+
+  const startEditingSubtask = (subtask) => {
+    setEditingSubtaskId(subtask._id);
+    setEditSubtaskDraft({
+      title: subtask.title || '',
+      description: subtask.description || '',
+      dueDate: formatDateForInput(subtask.dueDate),
+      dueTime: subtask.dueTime || '',
+    });
+    setErrorMessage('');
+  };
+
+  const saveSubtask = async (event, subtaskId) => {
+    event.preventDefault();
+    if (!editSubtaskDraft.title.trim()) {
+      setErrorMessage('Subtask name is required.');
+      return;
+    }
+    try {
+      await onUpdateSubtask?.(task._id, subtaskId, {
+        title: editSubtaskDraft.title.trim(),
+        description: editSubtaskDraft.description.trim() || null,
+        dueDate: editSubtaskDraft.dueDate || null,
+        dueTime: editSubtaskDraft.dueTime || null,
+      });
+      setEditingSubtaskId('');
+      setEditSubtaskDraft(null);
+      setErrorMessage('');
+    } catch (error) {
+      setErrorMessage(getApiErrorMessage(error, 'Could not update this subtask.'));
+      onError?.(error);
+    }
+  };
+
+  const confirmDeleteSubtask = async () => {
+    try {
+      await onDeleteSubtask?.(task._id, subtaskToDelete._id);
+      setSubtaskToDelete(null);
+      setErrorMessage('');
+    } catch (error) {
+      setErrorMessage(getApiErrorMessage(error, 'Could not delete this subtask.'));
+      onError?.(error);
+    }
+  };
+
+  const toggleSubtaskCompletion = async (subtask, completed) => {
+    try {
+      await onUpdateSubtask?.(task._id, subtask._id, { completed });
+      setErrorMessage('');
+    } catch (error) {
+      setErrorMessage(getApiErrorMessage(error, 'Could not update this subtask.'));
       onError?.(error);
     }
   };
@@ -274,15 +372,15 @@ export function TaskDetailPanel({
         </ProgressButton>
       </>
     );
-  } else if (task?.status !== 'done') {
+  } else if (task?.taskType !== 'complex') {
     footer = (
       <Button
         type="button"
-        variant="primary"
-        onClick={() => onComplete?.(task._id)}
+        variant={task?.status === 'done' ? 'secondary' : 'primary'}
+        onClick={() => onToggleCompletion?.(task._id, task?.status !== 'done')}
         disabled={isCompleting}
       >
-        {isCompleting ? 'Marking done...' : 'Mark as done'}
+        {isCompleting ? 'Updating...' : task?.status === 'done' ? 'Reopen task' : 'Mark as done'}
       </Button>
     );
   }
@@ -324,11 +422,18 @@ export function TaskDetailPanel({
           </div>
         ) : mode === 'view' && task ? (
           <div className="space-y-6">
+            {errorMessage && (
+              <p role="alert" className="rounded-[var(--radius-control)] border border-[var(--color-danger)]/40 px-3 py-2 text-sm text-[var(--color-danger)]">
+                {errorMessage}
+              </p>
+            )}
             <header className="flex items-start gap-3">
-      
               <h1 className={`min-w-0 flex-1 break-words text-2xl font-semibold ${task.status === 'done' ? 'text-[var(--color-muted)] line-through' : 'text-[var(--color-text)]'}`}>
                 {task.title}
               </h1>
+              <span className="shrink-0 rounded-full bg-[var(--color-surface-2)] px-2.5 py-1 text-xs text-[var(--color-muted)]">
+                {task.taskType === 'complex' ? 'Complex task' : 'Normal task'}
+              </span>
             </header>
 
             <TaskTimeLeft task={task} active={open && mode === 'view'} />
@@ -400,18 +505,104 @@ export function TaskDetailPanel({
 
            
 
-            {task.subtasks?.length > 0 && (
-              <section>
-                <h2 className="mb-2 text-xs font-medium uppercase tracking-wide text-[var(--color-muted)]">Subtasks</h2>
-                <div className="divide-y divide-[var(--color-line)]">
-                  {task.subtasks.map((subtask, index) => (
-                    <div key={`${index}-${subtask.title}`} className="flex min-h-[42px] items-center gap-2 text-sm">
-                      <span className={subtask.completed ? 'text-[var(--color-muted)] line-through' : 'text-[var(--color-text)]'}>
-                        {subtask.title}
-                      </span>
-                    </div>
-                  ))}
+            {task.taskType === 'complex' && (
+              <section aria-label="Complex task subtasks" className="space-y-3">
+                <div>
+                  <div className="mb-2 flex items-center justify-between gap-3">
+                    <h2 className="text-xs font-medium uppercase tracking-wide text-[var(--color-muted)]">Progress</h2>
+                    <span className="text-xs text-[var(--color-muted)]">
+                      {task.progress?.completed || 0} / {task.progress?.total || 0} subtasks · {task.progress?.percentage || 0}%
+                    </span>
+                  </div>
+                  <div
+                    className="h-2 overflow-hidden rounded-full bg-[var(--color-surface-2)]"
+                    role="progressbar"
+                    aria-label="Complex task progress"
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-valuenow={task.progress?.percentage || 0}
+                  >
+                    <div
+                      className="h-full rounded-full bg-[var(--color-accent)] transition-[width] motion-reduce:transition-none"
+                      style={{ width: `${task.progress?.percentage || 0}%` }}
+                    />
+                  </div>
                 </div>
+
+                <h2 className="text-xs font-medium uppercase tracking-wide text-[var(--color-muted)]">Subtasks</h2>
+                {task.subtasks?.length ? (
+                  <div className="divide-y divide-[var(--color-line)] rounded-[var(--radius-control)] border border-[var(--color-line)] px-3">
+                    {task.subtasks.map((subtask) => (
+                      <div key={subtask._id} className="py-2">
+                        {editingSubtaskId === subtask._id ? (
+                          <form onSubmit={(event) => saveSubtask(event, subtask._id)} className="space-y-2">
+                            <input
+                              aria-label={`Subtask name: ${subtask.title}`}
+                              value={editSubtaskDraft?.title || ''}
+                              onChange={(event) => setEditSubtaskDraft((current) => ({ ...current, title: event.target.value }))}
+                              className={inputClassName}
+                            />
+                            <input
+                              aria-label={`Subtask description: ${subtask.title}`}
+                              value={editSubtaskDraft?.description || ''}
+                              onChange={(event) => setEditSubtaskDraft((current) => ({ ...current, description: event.target.value }))}
+                              placeholder="Description (optional)"
+                              className={inputClassName}
+                            />
+                            <div className="grid gap-2 sm:grid-cols-2">
+                              <input aria-label={`Subtask due date: ${subtask.title}`} type="date" value={editSubtaskDraft?.dueDate || ''} onChange={(event) => setEditSubtaskDraft((current) => ({ ...current, dueDate: event.target.value }))} className={inputClassName} />
+                              <input aria-label={`Subtask due time: ${subtask.title}`} type="time" value={editSubtaskDraft?.dueTime || ''} onChange={(event) => setEditSubtaskDraft((current) => ({ ...current, dueTime: event.target.value }))} className={inputClassName} />
+                            </div>
+                            <div className="flex justify-end gap-2">
+                              <Button type="button" variant="ghost" size="sm" onClick={() => { setEditingSubtaskId(''); setEditSubtaskDraft(null); }}>Cancel</Button>
+                              <Button type="submit" size="sm" disabled={isSubtaskPending}>Save subtask</Button>
+                            </div>
+                          </form>
+                        ) : (
+                          <div className="flex flex-wrap items-center gap-2">
+                            <input
+                              type="checkbox"
+                              checked={Boolean(subtask.completed)}
+                              disabled={isSubtaskPending}
+                              aria-label={`${subtask.completed ? 'Reopen' : 'Complete'} subtask ${subtask.title}`}
+                              onChange={(event) => toggleSubtaskCompletion(subtask, event.target.checked)}
+                              className="h-4 w-4 accent-[var(--color-accent)]"
+                            />
+                            <span className={`min-w-0 flex-1 text-sm ${subtask.completed ? 'text-[var(--color-muted)] line-through' : 'text-[var(--color-text)]'}`}>
+                              {subtask.title}
+                              {subtask.description && <span className="mt-0.5 block whitespace-pre-wrap text-xs text-[var(--color-muted)]">{subtask.description}</span>}
+                            </span>
+                            <span className="text-xs text-[var(--color-muted)]">
+                              {subtask.dueDate ? formatDate(subtask.dueDate) : ''}
+                              {subtask.dueTime ? ` · ${formatDueTime(subtask.dueTime)}` : ''}
+                            </span>
+                            <TaskTimeLeft task={{ ...subtask, status: subtask.completed ? 'done' : 'todo' }} compact />
+                            <button type="button" onClick={() => startEditingSubtask(subtask)} className="rounded px-2 py-1 text-xs text-[var(--color-muted)] hover:bg-[var(--color-hover)]">Edit</button>
+                            <button type="button" onClick={() => setSubtaskToDelete(subtask)} className="rounded px-2 py-1 text-xs text-[var(--color-danger)] hover:bg-[var(--color-hover)]">Delete</button>
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="rounded-[var(--radius-control)] border border-dashed border-[var(--color-line)] px-3 py-4 text-sm text-[var(--color-muted)]">
+                    No subtasks yet. Add one below to start tracking progress.
+                  </p>
+                )}
+                <form onSubmit={saveNewSubtask} className="space-y-2 rounded-[var(--radius-control)] bg-[var(--color-surface-2)]/50 p-3">
+                  <label className="block text-xs font-medium text-[var(--color-muted)]" htmlFor="new-subtask-title">Add a subtask</label>
+                  <input id="new-subtask-title" value={newSubtask.title} onChange={(event) => setNewSubtask((current) => ({ ...current, title: event.target.value }))} placeholder="Subtask name" className={inputClassName} />
+                  <input aria-label="New subtask description" value={newSubtask.description} onChange={(event) => setNewSubtask((current) => ({ ...current, description: event.target.value }))} placeholder="Description (optional)" className={inputClassName} />
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    <input aria-label="New subtask due date" type="date" value={newSubtask.dueDate} onChange={(event) => setNewSubtask((current) => ({ ...current, dueDate: event.target.value }))} className={inputClassName} />
+                    <input aria-label="New subtask due time" type="time" value={newSubtask.dueTime} onChange={(event) => setNewSubtask((current) => ({ ...current, dueTime: event.target.value }))} className={inputClassName} />
+                  </div>
+                  <div className="flex justify-end">
+                    <Button type="submit" size="sm" disabled={isSubtaskPending || !newSubtask.title.trim()}>
+                      {isSubtaskPending ? 'Saving...' : 'Add subtask'}
+                    </Button>
+                  </div>
+                </form>
               </section>
             )}
 
@@ -422,6 +613,40 @@ export function TaskDetailPanel({
           </div>
         ) : (
           <form id="task-detail-form" onSubmit={handleSave} className="space-y-6">
+            {isCreate && (
+              <fieldset>
+                <legend className="mb-2 text-sm font-medium text-[var(--color-text)]">Choose a task type</legend>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {[
+                    ['normal', 'Normal Task', 'Simple task with completion you control.'],
+                    ['complex', 'Complex Task', 'Break it into subtasks with automatic progress.'],
+                  ].map(([value, label, description]) => (
+                    <label
+                      key={value}
+                      className={`flex cursor-pointer gap-3 rounded-[var(--radius-control)] border p-3 ${
+                        draft.taskType === value ? 'border-[var(--color-accent)] bg-[var(--color-accent)]/5' : 'border-[var(--color-line)]'
+                      }`}
+                    >
+                      <input
+                        type="radio"
+                        name="taskType"
+                        value={value}
+                        checked={draft.taskType === value}
+                        onChange={() => updateDraft('taskType', value)}
+                        className="mt-1 h-4 w-4 accent-[var(--color-accent)]"
+                      />
+                      <span>
+                        <span className="block text-sm font-medium text-[var(--color-text)]">{label}</span>
+                        <span className="mt-1 block text-xs text-[var(--color-muted)]">{description}</span>
+                      </span>
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+            )}
+
+            {(!isCreate || draft.taskType) && (
+              <>
             <input
               ref={titleInputRef}
               autoFocus
@@ -435,7 +660,7 @@ export function TaskDetailPanel({
             <section aria-labelledby="task-properties-title">
               <h2 id="task-properties-title" className="mb-1 text-xs font-medium uppercase tracking-wide text-[var(--color-muted)]">Properties</h2>
               <PropertyList>
-                {mode === 'edit' && task.status !== 'done' && (
+                {mode === 'edit' && task.taskType !== 'complex' && task.status !== 'done' && (
                   <PropertyRow label="Status">
                     <select aria-label="Task status" value={draft.status} onChange={(event) => updateDraft('status', event.target.value)} className={inputClassName}>
                       <option value="todo">To-do</option>
@@ -480,28 +705,39 @@ export function TaskDetailPanel({
               />
             </section>
 
-            <section>
-              <h2 className="mb-2 text-xs font-medium uppercase tracking-wide text-[var(--color-muted)]">Subtasks</h2>
-              {draft.subtasks.map((subtask, index) => (
-                <div key={`${index}-${subtask.title}`} className="flex min-h-[42px] items-center gap-2">
-                  <input
-                    type="checkbox"
-                    checked={subtask.completed}
-                    aria-label={`Complete subtask ${subtask.title}`}
-                    onChange={(event) => {
-                      const subtasks = draft.subtasks.map((item, itemIndex) => itemIndex === index ? { ...item, completed: event.target.checked } : item);
-                      updateDraft('subtasks', subtasks);
-                    }}
-                    className="h-4 w-4 accent-[var(--color-accent)]"
-                  />
-                  <span className={`min-w-0 flex-1 text-sm ${subtask.completed ? 'text-[var(--color-muted)] line-through' : 'text-[var(--color-text)]'}`}>{subtask.title}</span>
-                  <button type="button" aria-label={`Remove subtask ${subtask.title}`} onClick={() => updateDraft('subtasks', draft.subtasks.filter((_, itemIndex) => itemIndex !== index))} className="rounded px-2 py-1 text-xs text-[var(--color-muted)] hover:bg-[var(--color-hover)]">
-                    Remove
-                  </button>
-                </div>
-              ))}
-              <InlineAddRow noun="subtask" onSubmit={(title) => updateDraft('subtasks', [...draft.subtasks, { title, completed: false }])} />
-            </section>
+            {isCreate && draft.taskType === 'complex' && (
+              <section>
+                <h2 className="mb-2 text-xs font-medium uppercase tracking-wide text-[var(--color-muted)]">Subtasks</h2>
+                <p className="mb-2 text-xs text-[var(--color-muted)]">Each starts incomplete. Add timing now or later.</p>
+                {draft.subtasks.map((subtask, index) => (
+                  <div key={`${index}-${subtask.title}`} className="mb-2 grid gap-2 rounded-[var(--radius-control)] border border-[var(--color-line)] p-2 sm:grid-cols-[minmax(0,1fr)_auto]">
+                    <div className="min-w-0">
+                      <p className="break-words text-sm text-[var(--color-text)]">{subtask.title}</p>
+                      <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                        <input
+                          aria-label={`Due date for ${subtask.title}`}
+                          type="date"
+                          value={subtask.dueDate}
+                          onChange={(event) => updateDraft('subtasks', draft.subtasks.map((item, itemIndex) => itemIndex === index ? { ...item, dueDate: event.target.value } : item))}
+                          className={inputClassName}
+                        />
+                        <input
+                          aria-label={`Due time for ${subtask.title}`}
+                          type="time"
+                          value={subtask.dueTime}
+                          onChange={(event) => updateDraft('subtasks', draft.subtasks.map((item, itemIndex) => itemIndex === index ? { ...item, dueTime: event.target.value } : item))}
+                          className={inputClassName}
+                        />
+                      </div>
+                    </div>
+                    <button type="button" aria-label={`Remove subtask ${subtask.title}`} onClick={() => updateDraft('subtasks', draft.subtasks.filter((_, itemIndex) => itemIndex !== index))} className="self-start rounded px-2 py-1 text-xs text-[var(--color-muted)] hover:bg-[var(--color-hover)]">
+                      Remove
+                    </button>
+                  </div>
+                ))}
+                <InlineAddRow noun="subtask" onSubmit={(title) => updateDraft('subtasks', [...draft.subtasks, { title, description: '', dueDate: '', dueTime: '', completed: false }])} />
+              </section>
+            )}
 
             <section>
               <h2 className="mb-2 text-xs font-medium uppercase tracking-wide text-[var(--color-muted)]">Repeat</h2>
@@ -524,6 +760,8 @@ export function TaskDetailPanel({
                 </label>
               </div>
             </section>
+              </>
+            )}
 
             {errorMessage && (
               <p role="alert" className="rounded-[var(--radius-control)] border border-[var(--color-danger)]/40 px-3 py-2 text-sm text-[var(--color-danger)]">
@@ -550,6 +788,16 @@ export function TaskDetailPanel({
           }
         }}
         onCancel={() => setDiscardOpen(false)}
+      />
+      <ConfirmModal
+        isOpen={Boolean(subtaskToDelete)}
+        title="Delete subtask?"
+        message={`Delete "${subtaskToDelete?.title}"? Parent progress will be recalculated.`}
+        confirmText="Delete"
+        loadingText="Deleting..."
+        onConfirm={confirmDeleteSubtask}
+        onCancel={() => setSubtaskToDelete(null)}
+        loading={isSubtaskPending}
       />
     </>
   );

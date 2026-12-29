@@ -28,7 +28,7 @@
 
 | Area | Create / primary action | View | Edit | Delete / expected limitation | 360px | 768px | 1440px | Next-day persistence |
 |---|---|---|---|---|---|---|---|---|
-| Tasks | Create task with due date, priority, tags, and subtask | List, filters, dashboard/today | Change fields and completion | Delete task; check confirmation | Not run | Not run | Not run | Not run |
+| Tasks | Create and complete/reopen a Normal Task; create a Complex Task with multiple timed subtasks | List, filters, details, dashboard/today; verify progress and parent status | Edit task details and subtasks; complete/reopen subtasks and verify parent recalculation | Delete a subtask and task; verify zero-subtask parent stays incomplete and task deletion is confirmed | Not run | Not run | Not run | Not run |
 | Habits | Create a habit and log it | Habit list, log history, streak | Edit habit and log notes if supported | Delete habit; verify associated-log behavior | Not run | Not run | Not run | Not run |
 | Finance | Add income and expense; add budget/savings goal if UI supports it | Transactions, totals, budget, savings | Edit transaction and budget/goal if supported | Delete transaction and related supported records | Not run | Not run | Not run | Not run |
 | Food and water | Log a meal and water | Daily meals, nutrition, water total | Edit meal if supported | Delete meal if supported; verify water adjustment | Not run | Not run | Not run | Not run |

@@ -5,6 +5,7 @@ import { HabitLog } from '../../habits/models/habitLog.model.js';
 import { WorkoutLog } from '../../fitness/models/exercise.model.js';
 import { Meal, WaterLog } from '../../food/models/meal.model.js';
 import { Task } from '../../tasks/models/task.model.js';
+import { normalizeLegacyTasks } from '../../tasks/services/taskService.js';
 import { JournalEntry } from '../../journal/models/journal.model.js';
 import { SleepLog } from '../../sleep/models/sleep.model.js';
 import { Transaction } from '../../finance/models/transaction.model.js';
@@ -38,6 +39,7 @@ const QUEST_TEMPLATES = {
 };
 
 export const getTodaysQuests = async (userId, enabledModules = [], timeZone = null) => {
+  await normalizeLegacyTasks(userId);
   let settings = null;
   if (enabledModules.length === 0) {
     settings = await UserSettings.findOne({ userId }).lean();
@@ -103,6 +105,7 @@ export const getTodaysQuests = async (userId, enabledModules = [], timeZone = nu
 };
 
 export const completeQuest = async (userId, questKey) => {
+  await normalizeLegacyTasks(userId);
   const now = new Date();
   const settings = await UserSettings.findOne({ userId }).select('timezone').lean();
   const dateRange = getZonedDateRange('7d', settings?.timezone || 'UTC', now);

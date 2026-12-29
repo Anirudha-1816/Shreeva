@@ -98,6 +98,7 @@ const setupAnalyticsStubs = (overrides = {}) => {
     captured.taskPipeline = pipeline;
     return overrides.empty ? [] : results.tasks;
   });
+  stub(Task, 'updateMany', async () => ({ modifiedCount: 0 }));
   stub(HabitLog, 'aggregate', async (pipeline) => {
     captured.habitPipeline = pipeline;
     return overrides.empty ? [] : results.habits;

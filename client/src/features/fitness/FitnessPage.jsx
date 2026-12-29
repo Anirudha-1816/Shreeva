@@ -6,7 +6,6 @@ import { Card } from '../../Components/Card';
 import { ConfirmModal } from '../../Components/ConfirmModal';
 import { useAuth } from '../auth/AuthContext';
 import BodyMetricsView from './BodyMetricsView';
-import ExercisesView from './ExercisesView';
 import WorkoutSessionsView from './WorkoutSessionsView';
 import WorkoutSplitsView from './WorkoutSplitsView';
 import WorkoutHistoryView from './WorkoutHistoryView';
@@ -28,7 +27,7 @@ export default function FitnessPage() {
   const { user } = useAuth();
   const ownerId = user?._id || user?.id;
   const [tab, setTab] = useState('workouts');
-  const [pendingExerciseId, setPendingExerciseId] = useState('');
+  const [bodyMetricLogRequest, setBodyMetricLogRequest] = useState(0);
   const [bodyMetricsGeneration, setBodyMetricsGeneration] = useState(0);
   const [progressNotice, setProgressNotice] = useState('');
   const [confirmDeleteProgress, setConfirmDeleteProgress] = useState(false);
@@ -93,8 +92,7 @@ export default function FitnessPage() {
     queryFn: ({ signal }) => settingsApi.getSettings({ signal }),
     enabled: tab === 'workouts'
       || tab === 'metrics'
-      || tab === 'progress'
-      || tab === 'exercises',
+      || tab === 'progress',
   });
   const weightUnit = settings?.units === 'imperial' ? 'lbs' : 'kg';
 
@@ -141,7 +139,7 @@ export default function FitnessPage() {
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold text-[var(--color-text)]">Fitness</h1>
-          <p className="mt-1 text-sm text-[var(--color-muted)]">Train with intention. Track your progress, one session at a time.</p>
+          <p className="mt-1 text-sm text-[var(--color-muted)]">Train with intention. Track your progress. Make every session count.</p>
         </div>
       </header>
 
@@ -189,7 +187,7 @@ export default function FitnessPage() {
 
       {/* Tabs */}
       <div role="tablist" aria-label="Fitness views" className="flex flex-nowrap gap-1 overflow-x-auto border-b border-[var(--color-line)]">
-        {['workouts', 'splits', 'progress', 'exercises', 'metrics'].map((t) => (
+        {['workouts', 'splits', 'progress', 'metrics'].map((t) => (
           <button
             key={t}
             type="button"
@@ -207,12 +205,10 @@ export default function FitnessPage() {
             {t === 'workouts'
               ? 'Today'
               : t === 'splits'
-                ? 'Plans'
+                ? 'Splits'
                 : t === 'progress'
                   ? 'History'
-                  : t === 'metrics'
-                    ? 'Body'
-                    : 'Exercises'}
+                    : 'Body'}
           </button>
         ))}
       </div>
@@ -246,8 +242,10 @@ export default function FitnessPage() {
               isTodaySkipped={isTodaySkipped}
               timeZone={timeZone}
               weightUnit={weightUnit}
-              pendingExerciseId={pendingExerciseId}
-              onPendingExerciseConsumed={() => setPendingExerciseId('')}
+              onLogProgress={() => {
+                setBodyMetricLogRequest((request) => request + 1);
+                setTab('metrics');
+              }}
               onSkipExercise={skipPlannedExercise}
               onWorkoutChanged={async () => {
                 await Promise.all([
@@ -260,21 +258,13 @@ export default function FitnessPage() {
         </>
       )}
       {tab === 'splits' && <WorkoutSplitsView />}
-      {tab === 'exercises' && (
-        <ExercisesView
-          units={settings?.units || 'metric'}
-          onAddToWorkout={(exerciseId) => {
-            setPendingExerciseId(exerciseId);
-            setTab('workouts');
-          }}
-        />
-      )}
 
       <div hidden={tab !== 'metrics'}>
         <BodyMetricsView
           key={bodyMetricsGeneration}
           active={tab === 'metrics'}
           units={settings?.units || 'metric'}
+          logRequest={bodyMetricLogRequest}
         />
       </div>
 

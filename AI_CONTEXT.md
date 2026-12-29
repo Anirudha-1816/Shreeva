@@ -8,6 +8,15 @@ Shreeva is a personal wellness and productivity application with a React client 
 
 Frontend requests flow from a feature page through `client/src/api/index.js` and `client/src/api/axios.js` to a mounted route in `server/src/app.js`. Routes apply authentication and request validation, controllers adapt HTTP input/output, services own business rules and database work, and the central error middleware serializes failures.
 
+## Documentation map
+
+- `README.md`: prerequisites, environment variables, local startup, API overview, tests, and deployment notes.
+- `PROJECT_KNOWLEDGE.md`: detailed architecture, feature behavior, file navigation, conventions, technical debt, and verification limits. Use only the sections relevant to the task, then verify details against source and tests.
+- `PROGRESS.md` and `handoff.md`: implementation status, known incomplete work, recent verification notes, and environment-specific blockers. Treat recorded test counts and dates as historical; rerun checks when needed.
+- `SMOKE_TEST.md`: browser/database workflow checklist. Use only a disposable test database; do not run it against an unverified `.env` target.
+- `docs/security-and-production-audit/`: static audit findings and evidence. These are not runtime verification or proof that a finding still applies; check current code and deployment context before acting on them.
+- `AboutIt.txt`: historical notes, not an authoritative description of current behavior.
+
 ## Critical conventions and business rules
 
 - Feature APIs use the `{ success, data }` response envelope. Check the actual route/controller and helper before changing a contract.
@@ -16,6 +25,7 @@ Frontend requests flow from a feature page through `client/src/api/index.js` and
 - Derive user ownership from authenticated request context. Validate ownership of referenced records, not only their IDs.
 - `UserSettings.currency` is canonical; legacy `User.currency` is a compatibility fallback.
 - XP is server-authoritative and idempotent. `$inc` is for numeric values; dates such as `lastActiveDate` belong in `$set`.
+- Tasks are `normal` or `complex`. Normal task completion is manual; Complex task completion and progress derive only from embedded subtasks. Keep subtask writes on the task service endpoints so each array update and parent status recalculation stays atomic.
 - Date-only API inputs use UTC calendar-day semantics in the relevant filters. Preserve existing stored-date formats.
 - Workout splits are user-owned with at most one active split per user. Split log references are optional for backward compatibility; validate split ownership and keep new user-owned models in settings export/delete inventories.
 - Active workout plans can be switched on any day. Keep the client confirmation when replacing an active plan.

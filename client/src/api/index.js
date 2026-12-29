@@ -40,6 +40,14 @@ export const tasksApi = {
   complete: (id) => apiRequest(api.patch(`/tasks/${id}/complete`)),
   update: (id, data) => apiRequest(api.put(`/tasks/${id}`, data)),
   delete: (id) => apiRequest(api.delete(`/tasks/${id}`)),
+  getSubtasks: (taskId, config = {}) => apiRequest(api.get(`/tasks/${taskId}/subtasks`, config)),
+  addSubtask: (taskId, data) => apiRequest(api.post(`/tasks/${taskId}/subtasks`, data)),
+  updateSubtask: (taskId, subtaskId, data) => apiRequest(
+    api.patch(`/tasks/${taskId}/subtasks/${subtaskId}`, data)
+  ),
+  deleteSubtask: (taskId, subtaskId) => apiRequest(
+    api.delete(`/tasks/${taskId}/subtasks/${subtaskId}`)
+  ),
 };
 
 // ==================== HABITS ====================
