@@ -65,6 +65,16 @@ export const getOverdueTasks = async (userId) => {
   return tasks;
 };
 
+export const getTask = async (userId, taskId) => {
+  const task = await Task.findOne({ userId, _id: taskId })
+    .populate('goalId', 'title')
+    .lean();
+  if (!task) {
+    throw new ApiError(404, 'Task not found');
+  }
+  return task;
+};
+
 export const completeTask = async (userId, taskId) => {
   const task = await Task.findOne({ userId, _id: taskId });
   if (!task) {

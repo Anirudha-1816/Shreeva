@@ -1,4 +1,4 @@
-import { useId } from 'react';
+import { useId, useRef } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { useDialogFocus } from '../useDialogFocus';
 
@@ -16,13 +16,21 @@ export function DetailPanel({
   onClose,
   children,
   footer,
+  headerActions,
   initialFocusRef,
   className = '',
   panelClassName = '',
+  presentation = 'side',
 }) {
   const reducedMotion = useReducedMotion();
   const titleId = useId();
-  const panelRef = useDialogFocus(open, onClose, initialFocusRef);
+  const isModal = presentation === 'modal';
+  const closeButtonRef = useRef(null);
+  const panelRef = useDialogFocus(
+    open,
+    onClose,
+    initialFocusRef || (isModal ? closeButtonRef : undefined)
+  );
 
   return (
     <AnimatePresence>
@@ -33,7 +41,11 @@ export function DetailPanel({
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: reducedMotion ? 0 : 0.16 }}
-          className={`fixed inset-0 z-[100] flex justify-end bg-black/45 ${className}`}
+          className={
+            isModal
+              ? `fixed inset-0 z-[100] flex items-center justify-center bg-black/60 p-0 sm:p-4 ${className}`
+              : `fixed inset-0 z-[100] flex justify-end bg-black/45 ${className}`
+          }
           onMouseDown={(event) => {
             if (event.target === event.currentTarget) onClose?.();
           }}
@@ -44,24 +56,36 @@ export function DetailPanel({
             aria-modal="true"
             aria-labelledby={titleId}
             tabIndex={-1}
-            initial={{ x: reducedMotion ? 0 : '100%' }}
-            animate={{ x: 0 }}
-            exit={{ x: reducedMotion ? 0 : '100%' }}
+            initial={isModal
+              ? { opacity: 0, scale: reducedMotion ? 1 : 0.98 }
+              : { x: reducedMotion ? 0 : '100%' }}
+            animate={isModal ? { opacity: 1, scale: 1 } : { x: 0 }}
+            exit={isModal
+              ? { opacity: 0, scale: reducedMotion ? 1 : 0.98 }
+              : { x: reducedMotion ? 0 : '100%' }}
             transition={{ duration: reducedMotion ? 0 : 0.2, ease: [0.22, 1, 0.36, 1] }}
-            className={`flex h-full w-full flex-col border-l border-[var(--color-line)] bg-[var(--color-ink)] pt-[env(safe-area-inset-top)] shadow-2xl md:max-w-[560px] ${panelClassName}`}
+            className={
+              isModal
+                ? `flex h-full w-full flex-col border border-[var(--color-line)] bg-[var(--color-ink)] pt-[env(safe-area-inset-top)] shadow-2xl sm:h-[85vh] sm:max-h-[85vh] sm:max-w-[600px] sm:rounded-[var(--radius-popover)] ${panelClassName}`
+                : `flex h-full w-full flex-col border-l border-[var(--color-line)] bg-[var(--color-ink)] pt-[env(safe-area-inset-top)] shadow-2xl md:max-w-[560px] ${panelClassName}`
+            }
           >
             <header className="flex min-h-12 items-center justify-between gap-3 border-b border-[var(--color-line)] px-4">
               <h2 id={titleId} className="min-w-0 truncate text-sm font-semibold text-[var(--color-text)]">
                 {title}
               </h2>
-              <button
-                type="button"
-                aria-label="Close details"
-                onClick={onClose}
-                className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[var(--radius-control)] text-[var(--color-muted)] transition-colors hover:bg-[var(--color-hover)] hover:text-[var(--color-text)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--color-accent)] motion-reduce:transition-none"
-              >
-                <CloseIcon />
-              </button>
+              <div className="flex shrink-0 items-center gap-2">
+                {headerActions}
+                <button
+                  ref={closeButtonRef}
+                  type="button"
+                  aria-label="Close details"
+                  onClick={onClose}
+                  className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[var(--radius-control)] text-[var(--color-muted)] transition-colors hover:bg-[var(--color-hover)] hover:text-[var(--color-text)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--color-accent)] motion-reduce:transition-none"
+                >
+                  <CloseIcon />
+                </button>
+              </div>
             </header>
             <div className="min-h-0 flex-1 overflow-y-auto px-5 py-5">
               {children}

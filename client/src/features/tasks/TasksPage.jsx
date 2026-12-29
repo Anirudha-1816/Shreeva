@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { tasksApi } from '../../api';
@@ -211,10 +212,12 @@ function getTaskSubtasks(task) {
 export default function TasksPage() {
   const queryClient = useQueryClient();
   const reducedMotion = useReducedMotion();
+  const navigate = useNavigate();
+  const { taskId } = useParams();
   const [filter, setFilter] = useState('today');
   const [taskToDelete, setTaskToDelete] = useState(null);
-  const [selectedTask, setSelectedTask] = useState(null);
   const [isCreatePanelOpen, setIsCreatePanelOpen] = useState(false);
+  const [detailInitialMode, setDetailInitialMode] = useState('view');
   const [expandedTaskIds, setExpandedTaskIds] = useState(() => new Set());
   const [toastMessage, setToastMessage] = useState('');
   const toastTimerRef = useRef(null);
@@ -222,6 +225,10 @@ export default function TasksPage() {
   useEffect(() => () => {
     if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
   }, []);
+
+  useEffect(() => {
+    if (taskId) setIsCreatePanelOpen(false);
+  }, [taskId]);
 
   const showToast = (message) => {
     setToastMessage(message);
@@ -242,6 +249,18 @@ export default function TasksPage() {
     },
   });
 
+  const {
+    data: selectedTask,
+    isPending: taskLoading,
+    error: taskError,
+    refetch: refetchTask,
+  } = useQuery({
+    queryKey: ['tasks', 'detail', taskId],
+    queryFn: ({ signal }) => tasksApi.getById(taskId, { signal }),
+    enabled: Boolean(taskId) && !isCreatePanelOpen,
+    retry: false,
+  });
+
   const invalidateTasks = () => queryClient.invalidateQueries({ queryKey: ['tasks'] });
 
   const createMutation = useMutation({
@@ -251,12 +270,20 @@ export default function TasksPage() {
 
   const completeMutation = useMutation({
     mutationFn: (id) => tasksApi.complete(id),
-    onSuccess: invalidateTasks,
+    onSuccess: (result, id) => {
+      invalidateTasks();
+      if (result?.task?._id) {
+        queryClient.setQueryData(['tasks', 'detail', id], result.task);
+      }
+    },
   });
 
   const updateMutation = useMutation({
     mutationFn: ({ id, data }) => tasksApi.update(id, data),
-    onSuccess: invalidateTasks,
+    onSuccess: (task, { id }) => {
+      invalidateTasks();
+      queryClient.setQueryData(['tasks', 'detail', id], task);
+    },
   });
 
   const deleteMutation = useMutation({
@@ -264,22 +291,24 @@ export default function TasksPage() {
     onSuccess: () => {
       invalidateTasks();
       setTaskToDelete(null);
+      if (taskId) closeTaskPanel();
     },
   });
 
   const openCreatePanel = () => {
-    setSelectedTask(null);
+    if (taskId) navigate('/app/tasks', { replace: true });
     setIsCreatePanelOpen(true);
   };
 
-  const openTaskPanel = (task) => {
+  const openTaskPanel = (task, initialMode = 'view') => {
     setIsCreatePanelOpen(false);
-    setSelectedTask(task);
+    setDetailInitialMode(initialMode);
+    navigate(`/app/tasks/${task._id}`);
   };
 
   const closeTaskPanel = () => {
     setIsCreatePanelOpen(false);
-    setSelectedTask(null);
+    navigate('/app/tasks', { replace: true });
   };
 
   const toggleSubtasks = (taskId) => {
@@ -294,7 +323,10 @@ export default function TasksPage() {
   const saveTaskDetails = (data) => {
     if (isCreatePanelOpen) return createMutation.mutateAsync(data);
     if (!selectedTask?._id) return Promise.reject(new Error('Select a task before saving.'));
-    return updateMutation.mutateAsync({ id: selectedTask._id, data });
+    return updateMutation.mutateAsync({ id: selectedTask._id, data }).then((task) => {
+      showToast('Task updated');
+      return task;
+    });
   };
 
   const addSubtask = (task, title) => updateMutation.mutateAsync({
@@ -352,11 +384,22 @@ export default function TasksPage() {
             >
               <span aria-hidden="true" className={`transition-transform motion-reduce:transition-none ${isExpanded ? 'rotate-90' : ''}`}>›</span>
             </button>
-            <span className={`min-w-0 flex-1 truncate font-medium ${
+            <button
+              type="button"
+              onClick={() => openTaskPanel(task)}
+              className={`min-w-0 flex-1 truncate text-left font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--color-accent)] ${
               task.status === 'done' ? 'text-[var(--color-muted)] line-through' : 'text-[var(--color-text)]'
             }`}>
               {task.title}
-            </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => openTaskPanel(task, 'edit')}
+              aria-label={`Edit task: ${task.title}`}
+              className="rounded px-1.5 py-0.5 text-xs text-[var(--color-muted)] opacity-100 transition-colors hover:bg-[var(--color-active)] hover:text-[var(--color-text)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--color-accent)] md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100 motion-reduce:transition-none"
+            >
+              Edit
+            </button>
             <button
               type="button"
               onClick={() => openTaskPanel(task)}
@@ -407,6 +450,7 @@ export default function TasksPage() {
             label={`Actions for ${task.title}`}
             items={[
               { label: 'Open details', onSelect: () => openTaskPanel(task) },
+              { label: 'Edit task', onSelect: () => openTaskPanel(task, 'edit') },
               { label: 'Delete task', danger: true, onSelect: () => setTaskToDelete(task) },
             ]}
           />
@@ -537,10 +581,19 @@ export default function TasksPage() {
               >
                 {task.title}
               </button>
+              <button
+                type="button"
+                onClick={() => openTaskPanel(task, 'edit')}
+                aria-label={`Edit task: ${task.title}`}
+                className="min-h-11 rounded px-2 text-xs text-[var(--color-muted)] hover:bg-[var(--color-hover)] hover:text-[var(--color-text)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--color-accent)]"
+              >
+                Edit
+              </button>
               <RowMenu
                 label={`Actions for ${task.title}`}
                 items={[
                   { label: 'Open details', onSelect: () => openTaskPanel(task) },
+                  { label: 'Edit task', onSelect: () => openTaskPanel(task, 'edit') },
                   { label: 'Delete task', danger: true, onSelect: () => setTaskToDelete(task) },
                 ]}
               />
@@ -585,12 +638,21 @@ export default function TasksPage() {
       />
 
       <TaskDetailPanel
-        open={isCreatePanelOpen || Boolean(selectedTask)}
+        open={isCreatePanelOpen || Boolean(taskId)}
         task={isCreatePanelOpen ? null : selectedTask}
+        taskLoading={Boolean(taskId) && !isCreatePanelOpen && taskLoading}
+        taskError={Boolean(taskId) && !isCreatePanelOpen ? taskError : null}
+        onRetry={() => refetchTask()}
         onClose={closeTaskPanel}
         onSave={saveTaskDetails}
+        onSaved={(savedTask) => {
+          if (savedTask?._id) queryClient.setQueryData(['tasks', 'detail', savedTask._id], savedTask);
+        }}
+        onComplete={(id) => completeMutation.mutate(id)}
         onError={(mutationError) => showToast(getApiErrorMessage(mutationError, 'Could not save task details.'))}
         isPending={isCreatePanelOpen ? createMutation.isPending : updateMutation.isPending}
+        isCompleting={completeMutation.isPending}
+        initialMode={detailInitialMode}
       />
 
       <AnimatePresence>

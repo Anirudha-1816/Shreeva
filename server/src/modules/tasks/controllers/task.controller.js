@@ -23,6 +23,11 @@ export const getOverdueTasks = asyncHandler(async (req, res) => {
   res.json({ success: true, data: tasks });
 });
 
+export const getTask = asyncHandler(async (req, res) => {
+  const task = await taskService.getTask(req.user._id, req.params.id);
+  res.json({ success: true, data: task });
+});
+
 export const completeTask = asyncHandler(async (req, res) => {
   const { id } = req.params;
   const result = await taskService.completeTask(req.user._id, id);

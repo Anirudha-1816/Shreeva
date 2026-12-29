@@ -1,5 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { goalsApi } from '../../api';
+import { getApiErrorMessage } from '../../api/response';
 import { Button } from '../../Components/Button';
+import { ConfirmModal } from '../../Components/ConfirmModal';
 import {
   DetailPanel,
   InlineAddRow,
@@ -7,18 +11,91 @@ import {
   PropertyRow,
 } from '../../Components/Notion';
 import { ProgressButton } from '../../motion/ProgressButton';
-import { getApiErrorMessage } from '../../api/response';
+import { TaskTimeLeft } from './TaskTimeLeft.jsx';
 
 const inputClassName = 'w-full rounded-[var(--radius-control)] border border-transparent bg-transparent px-2 py-1.5 text-sm text-[var(--color-text)] outline-none transition-colors hover:border-[var(--color-line)] focus:border-[var(--color-line)] focus:bg-[var(--color-hover)] focus-visible:ring-2 focus-visible:ring-[var(--color-accent)] motion-reduce:transition-none';
 
 function formatDateForInput(value) {
   if (!value) return '';
+  const text = String(value);
+  const dateOnly = text.match(/^(\d{4}-\d{2}-\d{2})/);
+  if (dateOnly) return dateOnly[1];
+  const date = new Date(text);
+  return Number.isNaN(date.getTime()) ? '' : `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
+
+function formatDate(value, includeTime = false) {
+  if (!value) return 'Not set';
+  const dateOnly = String(value).match(/^(\d{4}-\d{2}-\d{2})/);
+  if (dateOnly && !String(value).includes('T')) {
+    const [year, month, day] = dateOnly[1].split('-').map(Number);
+    return new Date(year, month - 1, day).toLocaleDateString(undefined, {
+      year: 'numeric',
+      month: 'short',
+      day: 'numeric',
+    });
+  }
+  if (dateOnly && String(value).includes('T') && !includeTime) {
+    const [year, month, day] = dateOnly[1].split('-').map(Number);
+    return new Date(year, month - 1, day).toLocaleDateString(undefined, {
+      year: 'numeric',
+      month: 'short',
+      day: 'numeric',
+    });
+  }
   const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return '';
-  return date.toISOString().slice(0, 10);
+  if (Number.isNaN(date.getTime())) return 'Not set';
+  return date.toLocaleString(undefined, {
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+    ...(includeTime ? { hour: 'numeric', minute: '2-digit' } : {}),
+  });
+}
+
+function formatDueTime(value) {
+  if (!value) return 'Not set';
+  const match = /^([01]\d|2[0-3]):([0-5]\d)/.exec(value);
+  if (!match) return value;
+  const hour = Number(match[1]);
+  const minute = match[2];
+  const period = hour >= 12 ? 'PM' : 'AM';
+  const displayHour = hour % 12 || 12;
+  return `${displayHour}:${minute} ${period}`;
+}
+
+function formatStatus(status) {
+  if (status === 'done') return 'Completed';
+  if (status === 'in_progress') return 'In progress';
+  return 'To-do';
+}
+
+function formatPriority(priority) {
+  if (priority === 'high') return 'High';
+  if (priority === 'low') return 'Low';
+  return 'Medium';
+}
+
+function DetailIcon({ type }) {
+  const paths = {
+    status: <><circle cx="8" cy="8" r="5.5" /><path d="m5.5 8 1.7 1.7 3.3-3.4" /></>,
+    priority: <><path d="M4 13V3m.5.5h7l-2 2.5 2 2.5h-7" /></>,
+    date: <><rect x="2.5" y="3.5" width="11" height="9.5" rx="1.5" /><path d="M5 2v3m6-3v3M2.5 7h11" /></>,
+    time: <><circle cx="8" cy="8" r="5.5" /><path d="M8 4.5V8l2.5 1.5" /></>,
+    goal: <><path d="M8 2.5a5.5 5.5 0 1 0 5.5 5.5A5.5 5.5 0 0 0 8 2.5Z" /><circle cx="8" cy="8" r="2" /></>,
+    tags: <><path d="M2.5 8.2V3.5h4.7l6.3 6.3-3.7 3.7Z" /><circle cx="5.2" cy="5.8" r=".75" /></>,
+  };
+  return (
+    <svg aria-hidden="true" viewBox="0 0 16 16" className="h-4 w-4 shrink-0 text-[var(--color-muted)]" fill="none" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round">
+      {paths[type]}
+    </svg>
+  );
 }
 
 function createDraft(task) {
+  const goalId = typeof task?.goalId === 'object'
+    ? task.goalId?._id || ''
+    : task?.goalId || '';
   return {
     title: task?.title || '',
     notes: task?.notes || '',
@@ -34,8 +111,7 @@ function createDraft(task) {
     recurringEnabled: Boolean(task?.recurring?.enabled),
     recurringFrequency: task?.recurring?.frequency || 'daily',
     recurringUntil: formatDateForInput(task?.recurring?.until),
-    goalId: task?.goalId || '',
-    projectId: task?.projectId || '',
+    goalId: goalId ? String(goalId) : '',
   };
 }
 
@@ -64,11 +140,8 @@ function makePayload(draft, task) {
     if (draft.priority !== 'medium') payload.priority = draft.priority;
     if (tags.length) payload.tags = tags;
     if (subtasks.length) payload.subtasks = subtasks;
-    if (recurring.enabled || recurring.frequency !== 'daily' || recurring.until) {
-      payload.recurring = recurring;
-    }
-    if (draft.goalId.trim()) payload.goalId = draft.goalId.trim();
-    if (draft.projectId.trim()) payload.projectId = draft.projectId.trim();
+    if (recurring.enabled || recurring.frequency !== 'daily' || recurring.until) payload.recurring = recurring;
+    if (draft.goalId) payload.goalId = draft.goalId;
     return payload;
   }
 
@@ -82,32 +155,81 @@ function makePayload(draft, task) {
     tags,
     subtasks,
     recurring,
-    goalId: draft.goalId.trim() || null,
-    projectId: draft.projectId.trim() || null,
+    goalId: draft.goalId || null,
   };
 }
 
 export function TaskDetailPanel({
   open,
   task,
+  taskLoading = false,
+  taskError = null,
+  onRetry,
   onClose,
   onSave,
+  onSaved,
+  onComplete,
   onError,
   isPending = false,
+  isCompleting = false,
+  initialMode = 'view',
 }) {
+  const [mode, setMode] = useState(task ? initialMode : 'create');
   const [draft, setDraft] = useState(() => createDraft(task));
+  const [baseline, setBaseline] = useState(() => createDraft(task));
   const [errorMessage, setErrorMessage] = useState('');
+  const [discardOpen, setDiscardOpen] = useState(false);
   const titleInputRef = useRef(null);
   const isCreate = !task;
 
+  const { data: goals = [] } = useQuery({
+    queryKey: ['goals', 'options'],
+    queryFn: ({ signal }) => goalsApi.getAll(undefined, { signal }),
+    enabled: open && (mode === 'edit' || mode === 'create'),
+  });
+
   useEffect(() => {
-    setDraft(createDraft(task));
+    if (!open) return;
+    const nextDraft = createDraft(task);
+    setDraft(nextDraft);
+    setBaseline(nextDraft);
     setErrorMessage('');
-  }, [task]);
+    setDiscardOpen(false);
+    setMode(task ? initialMode : 'create');
+  }, [open, task?._id, initialMode]);
 
   const updateDraft = (field, value) => {
     setDraft((current) => ({ ...current, [field]: value }));
     setErrorMessage('');
+  };
+
+  const isDirty = mode === 'edit' && JSON.stringify(draft) !== JSON.stringify(baseline);
+  const isCreateDirty = mode === 'create' && JSON.stringify(draft) !== JSON.stringify(baseline);
+
+  const requestClose = () => {
+    if (isDirty || isCreateDirty) {
+      setDiscardOpen(true);
+      return;
+    }
+    onClose();
+  };
+
+  const enterEdit = () => {
+    const nextDraft = createDraft(task);
+    setDraft(nextDraft);
+    setBaseline(nextDraft);
+    setErrorMessage('');
+    setMode('edit');
+  };
+
+  const cancelEdit = () => {
+    if (isDirty) {
+      setDiscardOpen(true);
+    } else {
+      setDraft(createDraft(task));
+      setErrorMessage('');
+      setMode('view');
+    }
   };
 
   const handleSave = async (event) => {
@@ -118,231 +240,323 @@ export function TaskDetailPanel({
     }
 
     try {
-      await onSave(makePayload(draft, task));
+      const savedTask = await onSave(makePayload(draft, isCreate ? null : task));
       setErrorMessage('');
-      onClose();
+      if (isCreate) {
+        onClose();
+      } else {
+        const nextDraft = createDraft(savedTask || { ...task, ...draft });
+        setDraft(nextDraft);
+        setBaseline(nextDraft);
+        setMode('view');
+      }
+      onSaved?.(savedTask);
     } catch (error) {
       setErrorMessage(getApiErrorMessage(error, `Could not ${isCreate ? 'add' : 'save'} this task.`));
       onError?.(error);
     }
   };
 
+  const goalOptions = Array.isArray(goals) ? goals : (goals.goals || []);
+  const goalTitle = typeof task?.goalId === 'object'
+    ? task.goalId?.title
+    : goalOptions.find((goal) => String(goal._id) === String(task?.goalId))?.title;
+
+  let footer = null;
+  if (mode === 'edit' || mode === 'create') {
+    footer = (
+      <>
+        <Button type="button" variant="secondary" onClick={mode === 'create' ? requestClose : cancelEdit}>
+          Cancel
+        </Button>
+        <ProgressButton type="submit" form="task-detail-form" pending={isPending}>
+          {mode === 'create' ? 'Create task' : 'Save changes'}
+        </ProgressButton>
+      </>
+    );
+  } else if (task?.status !== 'done') {
+    footer = (
+      <Button
+        type="button"
+        variant="primary"
+        onClick={() => onComplete?.(task._id)}
+        disabled={isCompleting}
+      >
+        {isCompleting ? 'Marking done...' : 'Mark as done'}
+      </Button>
+    );
+  }
+
+  const headerActions = mode === 'view' && task ? (
+    <Button type="button" variant="secondary" size="sm" onClick={enterEdit}>
+      Edit
+    </Button>
+  ) : null;
+
   return (
-    <DetailPanel
-      open={open}
-      title={isCreate ? 'New task' : 'Task details'}
-      onClose={onClose}
-      initialFocusRef={titleInputRef}
-      panelClassName="md:max-w-[560px]"
-      footer={(
-        <>
-          <Button type="button" variant="secondary" onClick={onClose}>
-            Cancel
-          </Button>
-          <ProgressButton type="submit" form="task-detail-form" pending={isPending}>
-            {isCreate ? 'Create task' : 'Save changes'}
-          </ProgressButton>
-        </>
-      )}
-    >
-      <form id="task-detail-form" onSubmit={handleSave} className="space-y-6">
-        <input
-          ref={titleInputRef}
-          autoFocus
-          aria-label="Task name"
-          value={draft.title}
-          onChange={(event) => updateDraft('title', event.target.value)}
-          placeholder="Untitled"
-          className="w-full border-0 border-b border-transparent bg-transparent px-0 py-2 text-2xl font-semibold text-[var(--color-text)] outline-none placeholder:text-[var(--color-faint)] hover:border-[var(--color-line)] focus:border-[var(--color-line)] focus-visible:ring-0"
-        />
-
-        <section aria-labelledby="task-properties-title">
-          <h3 id="task-properties-title" className="mb-1 text-xs font-medium uppercase tracking-wide text-[var(--color-muted)]">
-            Properties
-          </h3>
-          <PropertyList>
-            {!isCreate && (
-              <PropertyRow label="Status">
-                {task.status === 'done' ? (
-                  <span className="px-2 text-[var(--color-muted)]">Completed</span>
-                ) : (
-                  <select
-                    aria-label="Task status"
-                    value={draft.status}
-                    onChange={(event) => updateDraft('status', event.target.value)}
-                    className={inputClassName}
-                  >
-                    <option value="todo">To-do</option>
-                    <option value="in_progress">In progress</option>
-                  </select>
-                )}
-              </PropertyRow>
+    <>
+      <DetailPanel
+        open={open}
+        title={mode === 'create' ? 'New task' : mode === 'edit' ? 'Edit task' : 'Task details'}
+        onClose={requestClose}
+        initialFocusRef={mode === 'edit' || mode === 'create' ? titleInputRef : undefined}
+        presentation="modal"
+        headerActions={headerActions}
+        panelClassName="sm:max-w-[600px]"
+        footer={footer}
+      >
+        {taskLoading ? (
+          <div className="space-y-4" role="status" aria-label="Loading task">
+            <div className="h-8 w-3/4 animate-pulse rounded bg-[var(--color-hover)]" />
+            <div className="h-20 w-full animate-pulse rounded bg-[var(--color-hover)]" />
+            <div className="h-36 w-full animate-pulse rounded bg-[var(--color-hover)]" />
+          </div>
+        ) : taskError ? (
+          <div className="flex min-h-48 flex-col items-center justify-center text-center">
+            <p role="alert" className="text-sm text-[var(--color-danger)]">
+              {getApiErrorMessage(taskError, 'Task not found')}
+            </p>
+            {onRetry && (
+              <Button type="button" variant="secondary" size="sm" className="mt-3" onClick={onRetry}>
+                Retry
+              </Button>
             )}
-            <PropertyRow label="Priority">
-              <select
-                aria-label="Task priority"
-                value={draft.priority}
-                onChange={(event) => updateDraft('priority', event.target.value)}
-                className={inputClassName}
-              >
-                <option value="low">Low</option>
-                <option value="medium">Medium</option>
-                <option value="high">High</option>
-              </select>
-            </PropertyRow>
-            <PropertyRow label="Due date">
+          </div>
+        ) : mode === 'view' && task ? (
+          <div className="space-y-6">
+            <header className="flex items-start gap-3">
               <input
-                aria-label="Task due date"
-                type="date"
-                value={draft.dueDate}
-                onChange={(event) => updateDraft('dueDate', event.target.value)}
-                className={inputClassName}
+                type="checkbox"
+                checked={task.status === 'done'}
+                disabled={task.status === 'done' || isCompleting}
+                aria-label={`Complete ${task.title}`}
+                onChange={() => onComplete?.(task._id)}
+                className="mt-1 h-5 w-5 shrink-0 accent-[var(--color-accent)]"
               />
-            </PropertyRow>
-            <PropertyRow label="Due time">
-              <input
-                aria-label="Task due time"
-                type="time"
-                value={draft.dueTime}
-                onChange={(event) => updateDraft('dueTime', event.target.value)}
-                className={inputClassName}
-              />
-            </PropertyRow>
-            <PropertyRow label="Tags">
-              <input
-                aria-label="Task tags"
-                value={draft.tagsText}
-                onChange={(event) => updateDraft('tagsText', event.target.value)}
-                placeholder="Separate tags with commas"
-                className={inputClassName}
-              />
-            </PropertyRow>
-            <PropertyRow label="Goal ID">
-              <input
-                aria-label="Goal ID"
-                value={draft.goalId}
-                onChange={(event) => updateDraft('goalId', event.target.value)}
-                placeholder="Optional"
-                className={inputClassName}
-              />
-            </PropertyRow>
-            <PropertyRow label="Project ID">
-              <input
-                aria-label="Project ID"
-                value={draft.projectId}
-                onChange={(event) => updateDraft('projectId', event.target.value)}
-                placeholder="Optional"
-                className={inputClassName}
-              />
-            </PropertyRow>
-          </PropertyList>
-        </section>
+              <h1 className={`min-w-0 flex-1 break-words text-2xl font-semibold ${task.status === 'done' ? 'text-[var(--color-muted)] line-through' : 'text-[var(--color-text)]'}`}>
+                {task.title}
+              </h1>
+            </header>
 
-        <section aria-labelledby="task-notes-title">
-          <h3 id="task-notes-title" className="mb-2 text-xs font-medium uppercase tracking-wide text-[var(--color-muted)]">
-            Notes
-          </h3>
-          <textarea
-            aria-label="Task notes"
-            value={draft.notes}
-            onChange={(event) => updateDraft('notes', event.target.value)}
-            onInput={(event) => {
-              event.currentTarget.style.height = 'auto';
-              event.currentTarget.style.height = `${event.currentTarget.scrollHeight}px`;
-            }}
-            placeholder="Add notes..."
-            rows={3}
-            className={`${inputClassName} resize-y`}
-          />
-        </section>
+            <TaskTimeLeft task={task} active={open && mode === 'view'} />
 
-        <section aria-labelledby="task-subtasks-title">
-          <h3 id="task-subtasks-title" className="mb-2 text-xs font-medium uppercase tracking-wide text-[var(--color-muted)]">
-            Subtasks
-          </h3>
-          <div className="divide-y divide-[var(--color-line)]">
-            {draft.subtasks.map((subtask, index) => (
-              <div key={`${index}-${subtask.title}`} className="flex min-h-[42px] items-center gap-2">
-                <input
-                  type="checkbox"
-                  checked={subtask.completed}
-                  aria-label={`Complete subtask ${subtask.title}`}
-                  onChange={(event) => {
-                    const subtasks = draft.subtasks.map((item, itemIndex) => (
-                      itemIndex === index ? { ...item, completed: event.target.checked } : item
-                    ));
-                    updateDraft('subtasks', subtasks);
-                  }}
-                  className="h-4 w-4 accent-[var(--color-accent)]"
-                />
-                <span className={`min-w-0 flex-1 text-sm ${subtask.completed ? 'text-[var(--color-muted)] line-through' : 'text-[var(--color-text)]'}`}>
-                  {subtask.title}
-                </span>
-                <button
-                  type="button"
-                  aria-label={`Remove subtask ${subtask.title}`}
-                  onClick={() => updateDraft('subtasks', draft.subtasks.filter((_, itemIndex) => itemIndex !== index))}
-                  className="rounded px-2 py-1 text-xs text-[var(--color-muted)] hover:bg-[var(--color-hover)] hover:text-[var(--color-text)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--color-accent)]"
-                >
-                  Remove
-                </button>
+            <section aria-label="Task details">
+              <div className="grid grid-cols-1 gap-x-6 gap-y-1 sm:grid-cols-2">
+                <div className="flex min-h-11 items-center gap-2 border-b border-[var(--color-line)] py-2">
+                  <DetailIcon type="status" />
+                  <span className="w-16 shrink-0 text-xs text-[var(--color-muted)]">Status</span>
+                  <span className={`rounded-full px-2 py-1 text-xs ${
+                    task.status === 'done'
+                      ? 'bg-[var(--color-surface-2)] text-[var(--color-muted)]'
+                      : 'bg-[var(--color-accent)]/10 text-[var(--color-accent)]'
+                  }`}>
+                    {formatStatus(task.status)}
+                  </span>
+                </div>
+                <div className="flex min-h-11 items-center gap-2 border-b border-[var(--color-line)] py-2">
+                  <DetailIcon type="priority" />
+                  <span className="w-16 shrink-0 text-xs text-[var(--color-muted)]">Priority</span>
+                  <span className="rounded-full bg-[var(--color-surface-2)] px-2 py-1 text-xs text-[var(--color-text)]">
+                    {formatPriority(task.priority)}
+                  </span>
+                </div>
+                <div className="flex min-h-11 items-center gap-2 border-b border-[var(--color-line)] py-2">
+                  <DetailIcon type="date" />
+                  <span className="w-16 shrink-0 text-xs text-[var(--color-muted)]">Due date</span>
+                  <span className="text-sm text-[var(--color-text)]">
+                    {task.dueDate ? formatDate(task.dueDate) : 'Not set'}
+                  </span>
+                </div>
+                <div className="flex min-h-11 items-center gap-2 border-b border-[var(--color-line)] py-2">
+                  <DetailIcon type="time" />
+                  <span className="w-16 shrink-0 text-xs text-[var(--color-muted)]">Due time</span>
+                  <span className="text-sm text-[var(--color-text)]">
+                    {task.dueTime ? formatDueTime(task.dueTime) : 'Not set'}
+                  </span>
+                </div>
+                <div className="flex min-h-11 items-start gap-2 border-b border-[var(--color-line)] py-2">
+                  <DetailIcon type="goal" />
+                  <span className="w-16 shrink-0 text-xs text-[var(--color-muted)]">Goal</span>
+                  <span className="text-sm text-[var(--color-text)]">{goalTitle || 'Not set'}</span>
+                </div>
+                <div className="flex min-h-11 items-start gap-2 border-b border-[var(--color-line)] py-2">
+                  <DetailIcon type="tags" />
+                  <span className="w-16 shrink-0 text-xs text-[var(--color-muted)]">Tags</span>
+                  {task.tags?.length ? (
+                    <span className="flex flex-wrap gap-1.5">
+                      {task.tags.map((tag) => (
+                        <span key={tag} className="rounded-full bg-[var(--color-surface-2)] px-2 py-1 text-xs text-[var(--color-text)]">{tag}</span>
+                      ))}
+                    </span>
+                  ) : <span className="text-sm text-[var(--color-muted)]">Not set</span>}
+                </div>
               </div>
-            ))}
-          </div>
-          <InlineAddRow
-            noun="subtask"
-            onSubmit={async (title) => {
-              updateDraft('subtasks', [...draft.subtasks, { title, completed: false }]);
-            }}
-          />
-        </section>
+              {task.recurring?.enabled && (
+                <p className="mt-3 text-xs text-[var(--color-muted)]">
+                  Repeats {task.recurring.frequency || 'daily'}
+                  {task.recurring.until ? ` until ${formatDate(task.recurring.until)}` : ''}
+                </p>
+              )}
+            </section>
 
-        <section aria-labelledby="task-recurring-title">
-          <h3 id="task-recurring-title" className="mb-2 text-xs font-medium uppercase tracking-wide text-[var(--color-muted)]">
-            Repeat
-          </h3>
-          <label className="flex items-center gap-2 py-2 text-sm text-[var(--color-text)]">
+            <section>
+              <h2 className="mb-2 text-xs font-medium uppercase tracking-wide text-[var(--color-muted)]">Description</h2>
+              <p className="whitespace-pre-wrap text-sm leading-relaxed text-[var(--color-text)]">
+                {task.notes?.trim() || 'Not set'}
+              </p>
+            </section>
+
+            {task.subtasks?.length > 0 && (
+              <section>
+                <h2 className="mb-2 text-xs font-medium uppercase tracking-wide text-[var(--color-muted)]">Subtasks</h2>
+                <div className="divide-y divide-[var(--color-line)]">
+                  {task.subtasks.map((subtask, index) => (
+                    <div key={`${index}-${subtask.title}`} className="flex min-h-[42px] items-center gap-2 text-sm">
+                      <span className={subtask.completed ? 'text-[var(--color-muted)] line-through' : 'text-[var(--color-text)]'}>
+                        {subtask.title}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            )}
+
+            <section className="text-xs text-[var(--color-muted)]">
+              <p>Created {formatDate(task.createdAt, true)}</p>
+              <p className="mt-1">Updated {formatDate(task.updatedAt, true)}</p>
+            </section>
+          </div>
+        ) : (
+          <form id="task-detail-form" onSubmit={handleSave} className="space-y-6">
             <input
-              type="checkbox"
-              checked={draft.recurringEnabled}
-              onChange={(event) => updateDraft('recurringEnabled', event.target.checked)}
-              className="h-4 w-4 accent-[var(--color-accent)]"
+              ref={titleInputRef}
+              autoFocus
+              aria-label="Task name"
+              value={draft.title}
+              onChange={(event) => updateDraft('title', event.target.value)}
+              placeholder="Untitled"
+              className="w-full border-0 border-b border-transparent bg-transparent px-0 py-2 text-2xl font-semibold text-[var(--color-text)] outline-none placeholder:text-[var(--color-faint)] hover:border-[var(--color-line)] focus:border-[var(--color-line)] focus-visible:ring-0"
             />
-            Repeat this task
-          </label>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <label className="space-y-1 text-xs text-[var(--color-muted)]">
-              Frequency
-              <select
-                aria-label="Repeat frequency"
-                value={draft.recurringFrequency}
-                onChange={(event) => updateDraft('recurringFrequency', event.target.value)}
-                className={inputClassName}
-              >
-                <option value="daily">Daily</option>
-                <option value="weekly">Weekly</option>
-                <option value="monthly">Monthly</option>
-              </select>
-            </label>
-            <label className="space-y-1 text-xs text-[var(--color-muted)]">
-              Repeat until
-              <input
-                aria-label="Repeat until"
-                type="date"
-                value={draft.recurringUntil}
-                onChange={(event) => updateDraft('recurringUntil', event.target.value)}
-                className={inputClassName}
-              />
-            </label>
-          </div>
-        </section>
 
-        {errorMessage && (
-          <p role="alert" className="rounded-[var(--radius-control)] border border-[var(--color-danger)]/40 px-3 py-2 text-sm text-[var(--color-danger)]">
-            {errorMessage}
-          </p>
+            <section aria-labelledby="task-properties-title">
+              <h2 id="task-properties-title" className="mb-1 text-xs font-medium uppercase tracking-wide text-[var(--color-muted)]">Properties</h2>
+              <PropertyList>
+                {mode === 'edit' && task.status !== 'done' && (
+                  <PropertyRow label="Status">
+                    <select aria-label="Task status" value={draft.status} onChange={(event) => updateDraft('status', event.target.value)} className={inputClassName}>
+                      <option value="todo">To-do</option>
+                      <option value="in_progress">In progress</option>
+                    </select>
+                  </PropertyRow>
+                )}
+                <PropertyRow label="Priority">
+                  <select aria-label="Task priority" value={draft.priority} onChange={(event) => updateDraft('priority', event.target.value)} className={inputClassName}>
+                    <option value="low">Low</option>
+                    <option value="medium">Medium</option>
+                    <option value="high">High</option>
+                  </select>
+                </PropertyRow>
+                <PropertyRow label="Due date">
+                  <input aria-label="Task due date" type="date" value={draft.dueDate} onChange={(event) => updateDraft('dueDate', event.target.value)} className={inputClassName} />
+                </PropertyRow>
+                <PropertyRow label="Due time">
+                  <input aria-label="Task due time" type="time" value={draft.dueTime} onChange={(event) => updateDraft('dueTime', event.target.value)} className={inputClassName} />
+                </PropertyRow>
+                <PropertyRow label="Tags">
+                  <input aria-label="Task tags" value={draft.tagsText} onChange={(event) => updateDraft('tagsText', event.target.value)} placeholder="Separate tags with commas" className={inputClassName} />
+                </PropertyRow>
+                <PropertyRow label="Linked goal">
+                  <select aria-label="Linked goal" value={draft.goalId} onChange={(event) => updateDraft('goalId', event.target.value)} className={inputClassName}>
+                    <option value="">Not set</option>
+                    {goalOptions.map((goal) => <option key={goal._id} value={goal._id}>{goal.title}</option>)}
+                  </select>
+                </PropertyRow>
+              </PropertyList>
+            </section>
+
+            <section>
+              <h2 className="mb-2 text-xs font-medium uppercase tracking-wide text-[var(--color-muted)]">Description</h2>
+              <textarea
+                aria-label="Task description"
+                value={draft.notes}
+                onChange={(event) => updateDraft('notes', event.target.value)}
+                placeholder="Add description..."
+                rows={3}
+                className={`${inputClassName} resize-y`}
+              />
+            </section>
+
+            <section>
+              <h2 className="mb-2 text-xs font-medium uppercase tracking-wide text-[var(--color-muted)]">Subtasks</h2>
+              {draft.subtasks.map((subtask, index) => (
+                <div key={`${index}-${subtask.title}`} className="flex min-h-[42px] items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={subtask.completed}
+                    aria-label={`Complete subtask ${subtask.title}`}
+                    onChange={(event) => {
+                      const subtasks = draft.subtasks.map((item, itemIndex) => itemIndex === index ? { ...item, completed: event.target.checked } : item);
+                      updateDraft('subtasks', subtasks);
+                    }}
+                    className="h-4 w-4 accent-[var(--color-accent)]"
+                  />
+                  <span className={`min-w-0 flex-1 text-sm ${subtask.completed ? 'text-[var(--color-muted)] line-through' : 'text-[var(--color-text)]'}`}>{subtask.title}</span>
+                  <button type="button" aria-label={`Remove subtask ${subtask.title}`} onClick={() => updateDraft('subtasks', draft.subtasks.filter((_, itemIndex) => itemIndex !== index))} className="rounded px-2 py-1 text-xs text-[var(--color-muted)] hover:bg-[var(--color-hover)]">
+                    Remove
+                  </button>
+                </div>
+              ))}
+              <InlineAddRow noun="subtask" onSubmit={(title) => updateDraft('subtasks', [...draft.subtasks, { title, completed: false }])} />
+            </section>
+
+            <section>
+              <h2 className="mb-2 text-xs font-medium uppercase tracking-wide text-[var(--color-muted)]">Repeat</h2>
+              <label className="flex items-center gap-2 py-2 text-sm text-[var(--color-text)]">
+                <input type="checkbox" checked={draft.recurringEnabled} onChange={(event) => updateDraft('recurringEnabled', event.target.checked)} className="h-4 w-4 accent-[var(--color-accent)]" />
+                Repeat this task
+              </label>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <label className="space-y-1 text-xs text-[var(--color-muted)]">
+                  Frequency
+                  <select aria-label="Repeat frequency" value={draft.recurringFrequency} onChange={(event) => updateDraft('recurringFrequency', event.target.value)} className={inputClassName}>
+                    <option value="daily">Daily</option>
+                    <option value="weekly">Weekly</option>
+                    <option value="monthly">Monthly</option>
+                  </select>
+                </label>
+                <label className="space-y-1 text-xs text-[var(--color-muted)]">
+                  Repeat until
+                  <input aria-label="Repeat until" type="date" value={draft.recurringUntil} onChange={(event) => updateDraft('recurringUntil', event.target.value)} className={inputClassName} />
+                </label>
+              </div>
+            </section>
+
+            {errorMessage && (
+              <p role="alert" className="rounded-[var(--radius-control)] border border-[var(--color-danger)]/40 px-3 py-2 text-sm text-[var(--color-danger)]">
+                {errorMessage}
+              </p>
+            )}
+          </form>
         )}
-      </form>
-    </DetailPanel>
+      </DetailPanel>
+
+      <ConfirmModal
+        isOpen={discardOpen}
+        title="Discard changes?"
+        message="Your unsaved task changes will be lost."
+        confirmText="Discard"
+        onConfirm={() => {
+          setDiscardOpen(false);
+          if (mode === 'create') {
+            onClose();
+          } else {
+            setDraft(createDraft(task));
+            setErrorMessage('');
+            setMode('view');
+          }
+        }}
+        onCancel={() => setDiscardOpen(false)}
+      />
+    </>
   );
 }

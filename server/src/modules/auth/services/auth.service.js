@@ -50,7 +50,7 @@ const createAuthSession = async (user) => {
 export const signup = async (userData) => {
   const existing = await User.findOne({ email: userData.email });
   if (existing) {
-    throw new ApiError(409, 'Email address already registered');
+    throw new ApiError(409, 'Email already exists');
   }
 
   const hashedPassword = await bcrypt.hash(userData.password, env.BCRYPT_COST);

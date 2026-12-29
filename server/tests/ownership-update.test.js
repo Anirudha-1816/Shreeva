@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import mongoose from 'mongoose';
 import { Goal } from '../src/modules/goals/models/goal.model.js';
 import { Task } from '../src/modules/tasks/models/task.model.js';
-import { updateTask } from '../src/modules/tasks/services/taskService.js';
+import { getTask, updateTask } from '../src/modules/tasks/services/taskService.js';
 import { updateGoal } from '../src/modules/goals/services/goalService.js';
 import {
   BodyMetric,
@@ -268,6 +268,23 @@ test('predefined workout plans can be activated on any weekday', async () => {
     Intl.DateTimeFormat = originalDateTimeFormat;
     WorkoutSplit.updateMany = originalUpdateMany;
     WorkoutSplit.create = originalCreate;
+  }
+});
+
+test('task reads are owner-scoped and another users task is not found', async () => {
+  const originalFindOne = Task.findOne;
+  Task.findOne = () => ({
+    populate: () => ({
+      lean: async () => null,
+    }),
+  });
+  try {
+    await assert.rejects(
+      getTask(new mongoose.Types.ObjectId(), new mongoose.Types.ObjectId()),
+      (error) => error.statusCode === 404 && error.message === 'Task not found'
+    );
+  } finally {
+    Task.findOne = originalFindOne;
   }
 });
 

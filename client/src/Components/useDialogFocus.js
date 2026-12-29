@@ -21,6 +21,8 @@ export function useDialogFocus(isOpen, onClose, initialFocusRef) {
     if (!isOpen) return undefined;
 
     const dialog = dialogRef.current;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     const previouslyFocused = document.activeElement;
     const focusableElements = () => (
       [...(dialog?.querySelectorAll(FOCUSABLE_SELECTOR) || [])]
@@ -64,6 +66,7 @@ export function useDialogFocus(isOpen, onClose, initialFocusRef) {
     window.addEventListener('keydown', handleKeyDown);
     return () => {
       window.cancelAnimationFrame(focusFrame);
+      document.body.style.overflow = previousOverflow;
       window.removeEventListener('keydown', handleKeyDown);
       if (previouslyFocused instanceof HTMLElement && previouslyFocused.isConnected) {
         previouslyFocused.focus();

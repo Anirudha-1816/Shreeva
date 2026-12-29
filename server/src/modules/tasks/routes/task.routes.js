@@ -4,6 +4,7 @@ import {
   getTasks,
   getTodayTasks,
   getOverdueTasks,
+  getTask,
   completeTask,
   updateTask,
   deleteTask,
@@ -20,6 +21,7 @@ router.post('/', validate(createTaskSchema), createTask);
 router.get('/', getTasks);
 router.get('/today', getTodayTasks);
 router.get('/overdue', getOverdueTasks);
+router.get('/:id', getTask);
 router.patch('/:id/complete', completeTask);
 router.put('/:id', validate(updateTaskSchema), updateTask);
 router.delete('/:id', deleteTask);

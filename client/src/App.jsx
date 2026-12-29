@@ -141,6 +141,7 @@ export default function App() {
               <Route element={<ProtectedRoute><DashboardLayout /></ProtectedRoute>}>
                 <Route path="/app/dashboard" element={<Dashboard />} />
                 <Route path="/app/tasks" element={<TasksPage />} />
+                <Route path="/app/tasks/:taskId" element={<TasksPage />} />
                 <Route path="/app/habits" element={<HabitsPage />} />
                 <Route path="/app/finance" element={<FinancePage />} />
                 <Route path="/app/fitness" element={<FitnessPage />} />
