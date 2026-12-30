@@ -3,6 +3,7 @@ import { useAuth } from '../AuthContext';
 import { Link } from 'react-router-dom';
 import { Button } from '../../../Components/Button';
 import { Input } from '../../../Components/Input';
+import { PasswordInput } from '../components/PasswordInput';
 
 export default function Login() {
   const { login } = useAuth();
@@ -47,13 +48,13 @@ export default function Login() {
             required
             placeholder="you@example.com"
           />
-          <Input
+          <PasswordInput
             label="Password"
-            type="password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             required
             placeholder="••••••••"
+            autoComplete="current-password"
           />
           <Button type="submit" pending={loading} pendingText="Signing in…" variant="primary" className="w-full py-3">
             Sign In

@@ -18,6 +18,12 @@ export const updateSettingsSchema = z.object({
   leaderboardVisibility: z.boolean().optional(),
   displayName: z.string().trim().max(80).optional(),
   xpNotificationsEnabled: z.boolean().optional(),
+  nutritionTargets: z.object(Object.fromEntries([
+    'calories', 'protein', 'carbs', 'fat', 'fiber', 'sugar', 'saturatedFat',
+    'cholesterol', 'sodium', 'potassium', 'calcium', 'iron', 'magnesium', 'zinc',
+    'phosphorus', 'vitaminA', 'vitaminC', 'vitaminD', 'vitaminE', 'vitaminK',
+    'vitaminB1', 'vitaminB2', 'vitaminB3', 'vitaminB6', 'vitaminB12', 'folate',
+  ].map((key) => [key, z.coerce.number().finite().min(0).max(100000).optional()]))).optional(),
 });
 
 export const toggleModuleSchema = z.object({

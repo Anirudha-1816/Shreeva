@@ -119,6 +119,18 @@ export const sleepApi = {
 
 // ==================== FOOD / MEALS ====================
 export const foodApi = {
+  searchFoods: (query, config = {}) => apiRequest(api.get('/food/foods/search', {
+    ...config,
+    params: { ...config.params, q: query },
+  })),
+  getFoodDetails: (fdcId, config = {}) => apiRequest(api.get(`/food/foods/${fdcId}`, config)),
+  getNutritionDay: (date, config = {}) => apiRequest(api.get('/food/nutrition/day', {
+    ...config,
+    params: { ...config.params, date },
+  })),
+  logFood: (data) => apiRequest(api.post('/food/meals/from-food', data)),
+  updateMeal: (mealId, data) => apiRequest(api.patch(`/food/meals/${mealId}`, data)),
+  deleteMeal: (mealId) => apiRequest(api.delete(`/food/meals/${mealId}`)),
   // Meals
   logMeal: (data) => apiRequest(api.post('/food/meals', data)),
   getMealsByDay: (date, config = {}) => apiRequest(api.get('/food/meals', { ...config, params: { date } })),

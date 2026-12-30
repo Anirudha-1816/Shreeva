@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
 
 import { Input } from '../../../Components/Input.jsx';
 import { Button } from '../../../Components/Button.jsx';
+import { PasswordInput } from '../components/PasswordInput';
 
 export default function Signup() {
   const { signup } = useAuth();
@@ -152,16 +153,16 @@ export default function Signup() {
             required
             placeholder="you@example.com"
           />
-          <Input
+          <PasswordInput
             label="Password"
             name="password"
-            type="password"
             value={formData.password}
             onChange={handleChange}
             onBlur={handleBlur}
             error={fieldErrors.password}
             required
             placeholder="Create a password"
+            autoComplete="new-password"
           />
           <p className="mt-1 text-xs text-[var(--color-muted)]">
             8–64 characters, with at least 1 capital letter and 1 number.

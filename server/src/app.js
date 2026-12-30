@@ -1,5 +1,6 @@
 import express from 'express';
 import dotenv from 'dotenv';
+import { fileURLToPath } from 'node:url';
 import cors from 'cors';
 import helmet from 'helmet';
 import rateLimit from 'express-rate-limit';
@@ -25,7 +26,7 @@ import dashboardRoutes from './modules/dashboard/routes/dashboard.routes.js';
 import pushReminderRoutes from './modules/pushReminders/routes/pushReminder.routes.js';
 import dayPlanRoutes from './modules/dayPlanning/routes/dayPlan.routes.js';
 
-dotenv.config();
+dotenv.config({ path: fileURLToPath(new URL('../.env', import.meta.url)) });
 
 const app = express();
 

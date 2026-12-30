@@ -16,6 +16,7 @@ const userSettingsSchema = new mongoose.Schema(
       dailyReview: [{ type: String }],
     },
     leaderboardVisibility: { type: Boolean, default: false },
+    nutritionTargets: { type: mongoose.Schema.Types.Mixed },
     displayName: { type: String },
     xpNotificationsEnabled: { type: Boolean, default: true },
   },

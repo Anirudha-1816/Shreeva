@@ -8,36 +8,30 @@ feat: enhance dashboard analytics and modernize PWA experience
 - Refactor landing page components and remove obsolete landing page implementation
 - Update dashboard UI, shared button components, and global styling
 - Improve PWA configuration, Vite setup, and application routing
-
 - Update project documentation, progress tracking, and dependencies
+
 
 
 feat(dashboard): replace date range tabs with compact dropdown
 
-checking a run test 
+- feat(tasks): add task detail routes and owner-scoped fetching
+- feat(tasks): add task countdown and deadline progress UI
+- feat(auth): strengthen signup validation and password rules
+- fix(ui): improve dialog focus, modal presentation, and scroll locking
+- test: cover task countdown and owner-scoped task reads
 
-
--m 'feat(tasks): add task detail routes and owner-scoped fetching
-
--m 'feat(tasks): add task countdown and deadline progress UI
-
--m 'feat(auth): strengthen signup validation and password rules
-
--m 'fix(ui): improve dialog focus, modal presentation, and scroll locking
-
--m 'test: cover task countdown and owner-scoped task reads
 
 
 feat(fitness): add progressive overload guidance
 
-Use completed workout history to suggest exercise progressions, show per-exercise history, and summarize improvements after workouts. Persist user preferences and apply suggestions through the existing offline draft sync flow.
+- Use completed workout history to suggest exercise progressions, show per-exercise history, and summarize improvements after workouts. Persist user preferences and apply suggestions through the existing offline draft sync flow.
+- Add tests for progression rules, legacy workout records, and weight-unit conversions.
 
-Add tests for progression rules, legacy workout records, and weight-unit conversions.
 
 
 fix(fitness): polish workout session UI and sync feedback
 
-Use an end-time-based rest timer, clarify sync states and errors, improve
-mobile layouts and dialogs, and make exercise menus dismiss accessibly.
-Add rest timer unit tests.
+- Use an end-time-based rest timer, clarify sync states and errors, improve
+- mobile layouts and dialogs, and make exercise menus dismiss accessibly.
+- Add rest timer unit tests.
 
