@@ -5,6 +5,7 @@ import { dayPlanningApi, tasksApi } from '../../api';
 import { getApiErrorMessage } from '../../api/response';
 import { Button } from '../../Components/Button';
 import { ConfirmModal } from '../../Components/ConfirmModal';
+import { QueryLoading } from '../../Components/QueryLoading';
 
 const inputClassName = 'w-full min-w-0 rounded-[var(--radius-control)] border border-[var(--color-line)] bg-[var(--color-surface)] px-3 py-2 text-sm text-[var(--color-text)] outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-accent)]';
 const defaultBlocks = [
@@ -117,9 +118,6 @@ export default function ManageYourDayPage() {
   const templates = templatesQuery.data || [];
   const plan = planQuery.data;
   const openTasks = tasksQuery.data || [];
-  const completedCount = plan?.progress?.completed ?? 0;
-  const blockCount = plan?.progress?.total ?? 0;
-  const progressPercent = plan?.progress?.percentage ?? 0;
   const templateMutationError = createTemplateMutation.error || updateTemplateMutation.error;
   const schedulingError = createPlanMutation.error || assignTaskMutation.error || completeTaskMutation.error;
 
@@ -155,7 +153,15 @@ export default function ManageYourDayPage() {
   };
 
   if (templatesQuery.isPending || planQuery.isPending) {
-    return <div className="flex min-h-[50vh] items-center justify-center"><div className="h-8 w-8 animate-spin rounded-full border-2 border-[var(--color-accent)] border-t-transparent" /></div>;
+    return (
+      <QueryLoading
+        label="Loading your day plan"
+        onRetry={() => {
+          void templatesQuery.refetch();
+          void planQuery.refetch();
+        }}
+      />
+    );
   }
 
   if (templatesQuery.error || planQuery.error) {
@@ -222,6 +228,8 @@ export default function ManageYourDayPage() {
                     <Button
                       type="button"
                       size="sm"
+                      pending={createPlanMutation.isPending}
+                      pendingText="Applying…"
                       disabled={createPlanMutation.isPending}
                       onClick={() => createPlanMutation.mutate(template._id)}
                     >
@@ -292,7 +300,13 @@ export default function ManageYourDayPage() {
             {templateMutationError && <p role="alert" className="text-sm text-[var(--color-danger)]">{getApiErrorMessage(templateMutationError, 'Could not save this template.')}</p>}
             <div className="flex justify-end gap-2">
               <Button type="button" variant="secondary" size="sm" onClick={() => setIsTemplateFormOpen(false)}>Cancel</Button>
-              <Button type="submit" size="sm" disabled={createTemplateMutation.isPending || updateTemplateMutation.isPending}>
+              <Button
+                type="submit"
+                size="sm"
+                pending={createTemplateMutation.isPending || updateTemplateMutation.isPending}
+                pendingText="Saving…"
+                disabled={createTemplateMutation.isPending || updateTemplateMutation.isPending}
+              >
                 {editingTemplate ? 'Save changes' : 'Save template'}
               </Button>
             </div>
@@ -302,41 +316,12 @@ export default function ManageYourDayPage() {
 
       {plan ? (
         <section className="space-y-4">
-          <div className="rounded-[var(--radius-popover)] border border-[var(--color-line)] bg-[var(--color-surface)] p-4 sm:p-5">
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div>
-                <p className="text-xs font-semibold uppercase tracking-wider text-[var(--color-accent)]">{plan.templateNameSnapshot} plan</p>
-                <h2 className="mt-1 text-lg font-semibold text-[var(--color-text)]">Your timeline</h2>
-              </div>
-              <span className="rounded-full bg-[var(--color-accent)]/15 px-3 py-1 text-xs font-medium text-[var(--color-accent)]">
-                {blockCount ? `${completedCount} / ${blockCount} tasks complete` : 'No tasks scheduled yet'}
-              </span>
-            </div>
-            <div className="mt-4 h-2 overflow-hidden rounded-full bg-[var(--color-surface-2)]" aria-label={`${progressPercent}% complete`}>
-              <div className="h-full rounded-full bg-[var(--color-accent)] transition-[width]" style={{ width: `${progressPercent}%` }} />
-            </div>
-            <div className="mt-4 grid grid-cols-3 gap-2 text-center">
-              {[
-                { label: 'First step', done: completedCount >= 1 },
-                { label: 'Halfway there', done: blockCount > 0 && completedCount >= Math.ceil(blockCount / 2) },
-                { label: 'Day cleared · +20 XP', done: Boolean(plan.progress?.complete) },
-              ].map((milestone) => (
-                <div key={milestone.label} className={`rounded-[var(--radius-control)] p-2 text-[11px] sm:text-xs ${milestone.done ? 'bg-[var(--color-success)]/10 text-[var(--color-success)]' : 'bg-[var(--color-surface-2)] text-[var(--color-muted)]'}`}>
-                  <span aria-hidden="true">{milestone.done ? '✓ ' : '◇ '}</span>{milestone.label}
-                </div>
-              ))}
-            </div>
-            {plan.progress?.complete && (
-              <p className="mt-3 text-center text-xs text-[var(--color-success)]">Every planned task is complete. Your day-plan bonus is awarded once.</p>
-            )}
-          </div>
-
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
+          <div className="rounded-[var(--radius-popover)] border border-[var(--color-line)] bg-[var(--color-surface)] p-4 sm:flex sm:items-start sm:justify-between sm:gap-6">
             <div>
               <h2 className="text-base font-semibold text-[var(--color-text)]">Time-block quests</h2>
               <p className="mt-1 text-xs text-[var(--color-muted)]">Assign open Tasks to a block. Completing a task here also updates Tasks.</p>
             </div>
-            <label className="text-xs text-[var(--color-muted)] sm:w-64">
+            <label className="mt-3 block w-full text-xs text-[var(--color-muted)] sm:mt-0 sm:max-w-xs">
               Find a task
               <input className={`${inputClassName} mt-1`} value={taskSearch} onChange={(event) => setTaskSearch(event.target.value)} placeholder="Search open tasks" />
             </label>
@@ -366,9 +351,28 @@ export default function ManageYourDayPage() {
                           {!taskIsDone && task.taskType === 'complex' ? (
                             <Link className="inline-flex items-center rounded-[var(--radius-control)] border border-[var(--color-line)] px-3 py-1.5 text-xs text-[var(--color-text)] no-underline hover:bg-[var(--color-surface-2)]" to={`/app/tasks/${blockTaskId}`}>Open subtasks</Link>
                           ) : !taskIsDone && (
-                            <Button type="button" size="sm" disabled={completeTaskMutation.isPending} onClick={() => completeTaskMutation.mutate(blockTaskId)}>Complete task</Button>
+                            <Button
+                              type="button"
+                              size="sm"
+                              pending={completeTaskMutation.isPending && completeTaskMutation.variables === blockTaskId}
+                              pendingText="Completing…"
+                              disabled={completeTaskMutation.isPending}
+                              onClick={() => completeTaskMutation.mutate(blockTaskId)}
+                            >
+                              Complete task
+                            </Button>
                           )}
-                          <Button type="button" variant="ghost" size="sm" disabled={assignTaskMutation.isPending} onClick={() => assignTaskMutation.mutate({ blockIndex: index, taskId: null })}>Unassign</Button>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            pending={assignTaskMutation.isPending && assignTaskMutation.variables?.blockIndex === index && !assignTaskMutation.variables?.taskId}
+                            pendingText="Removing…"
+                            disabled={assignTaskMutation.isPending}
+                            onClick={() => assignTaskMutation.mutate({ blockIndex: index, taskId: null })}
+                          >
+                            Unassign
+                          </Button>
                         </div>
                       </div>
                     ) : (
@@ -382,6 +386,7 @@ export default function ManageYourDayPage() {
                             aria-labelledby={`task-picker-label-${index}`}
                             className={`${inputClassName} flex min-h-10 items-center justify-between gap-2 text-left`}
                             disabled={assignTaskMutation.isPending || tasksQuery.isPending}
+                            aria-busy={assignTaskMutation.isPending}
                             onClick={() => setOpenTaskPicker((current) => current === index ? null : index)}
                           >
                             <span className="min-w-0 flex-1 truncate">
@@ -400,6 +405,8 @@ export default function ManageYourDayPage() {
                                   key={option._id}
                                   type="button"
                                   disabled={assignTaskMutation.isPending}
+                                  pending={assignTaskMutation.isPending && assignTaskMutation.variables?.blockIndex === index && assignTaskMutation.variables?.taskId === option._id}
+                                  pendingText="Assigning…"
                                   className="min-h-11 w-full rounded-[var(--radius-control)] px-3 py-2 text-left text-sm text-[var(--color-text)] hover:bg-[var(--color-hover)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--color-accent)] disabled:opacity-50"
                                   onClick={() => {
                                     setOpenTaskPicker(null);

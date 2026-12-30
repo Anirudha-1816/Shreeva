@@ -5,6 +5,7 @@ import { habitsApi } from '../../api';
 import { getApiErrorMessage } from '../../api/response';
 import { Button } from '../../Components/Button';
 import { ConfirmModal } from '../../Components/ConfirmModal';
+import { QueryLoading } from '../../Components/QueryLoading';
 import {
   CountFooter,
   DetailPanel,
@@ -131,11 +132,7 @@ export default function HabitsPage() {
   };
 
   if (habitsQuery.isPending) {
-    return (
-      <div className="flex min-h-[50vh] items-center justify-center">
-        <div className="h-8 w-8 animate-spin rounded-full border-2 border-[var(--color-accent)] border-t-transparent motion-reduce:animate-none" />
-      </div>
-    );
+    return <QueryLoading label="Loading habits" onRetry={() => habitsQuery.refetch()} />;
   }
 
   const panelOpen = isCreateOpen || Boolean(selectedHabit);
@@ -219,7 +216,9 @@ export default function HabitsPage() {
                     type="button"
                     size="sm"
                     variant={todayText(habit.lastCompletedDate) ? 'secondary' : 'accent'}
-                    disabled={todayText(habit.lastCompletedDate) || logMutation.isPending}
+                    pending={logMutation.isPending && logMutation.variables === habit._id}
+                    pendingText="Logging…"
+                    disabled={todayText(habit.lastCompletedDate)}
                     onClick={() => logMutation.mutate(habit._id)}
                     className="ml-auto"
                   >
@@ -260,7 +259,9 @@ export default function HabitsPage() {
                     type="button"
                     size="sm"
                     variant={todayText(habit.lastCompletedDate) ? 'secondary' : 'accent'}
-                    disabled={todayText(habit.lastCompletedDate) || logMutation.isPending}
+                    pending={logMutation.isPending && logMutation.variables === habit._id}
+                    pendingText="Logging…"
+                    disabled={todayText(habit.lastCompletedDate)}
                     onClick={() => logMutation.mutate(habit._id)}
                   >
                     {todayText(habit.lastCompletedDate) ? 'Logged' : 'Log'}
@@ -383,6 +384,7 @@ export default function HabitsPage() {
         message={`Delete "${habitToDelete?.name}" and its history? This action cannot be undone.`}
         confirmText="Delete"
         loadingText="Deleting..."
+        error={deleteMutation.error ? getApiErrorMessage(deleteMutation.error, 'Could not delete this habit.') : undefined}
         onConfirm={() => deleteMutation.mutate(habitToDelete._id)}
         onCancel={() => setHabitToDelete(null)}
         loading={deleteMutation.isPending}

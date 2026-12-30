@@ -1,0 +1,9 @@
+export function Spinner({ className = '', label = 'Loading' }) {
+  return (
+    <span
+      role="status"
+      aria-label={label}
+      className={`inline-block h-4 w-4 animate-spin rounded-full border-2 border-current border-r-transparent motion-reduce:animate-none ${className}`}
+    />
+  );
+}

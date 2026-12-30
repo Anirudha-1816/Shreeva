@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useState } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router';
 import { useAuth } from './features/auth/AuthContext';
 import DashboardLayout from './features/layout/DashboardLayout';
-import Splash from './Components/landing/Splash';
+import { RouteLoading } from './Components/RouteLoading';
 
 const Login = lazy(() => import('./features/auth/pages/Login'));
 const Signup = lazy(() => import('./features/auth/pages/Signup'));
@@ -116,7 +116,7 @@ export default function App() {
         <div className="min-h-[100dvh] bg-[var(--color-ink)]">
           <Suspense
             fallback={(
-              <Splash />
+              <RouteLoading />
             )}
           >
             <Routes>

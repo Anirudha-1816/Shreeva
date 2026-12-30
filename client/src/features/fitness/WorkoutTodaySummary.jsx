@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { fitnessApi } from '../../api';
 import { getApiErrorMessage } from '../../api/response';
 import { Card } from '../../Components/Card';
+import { QueryLoading } from '../../Components/QueryLoading';
 
 const dateKey = (value) => {
   const date = new Date(value);
@@ -92,7 +93,13 @@ export default function WorkoutTodaySummary({ units = 'metric' }) {
   if (sessionsQuery.isPending || workoutsQuery.isPending) {
     return (
       <Card className="p-4">
-        <p role="status" className="text-sm text-[var(--color-muted)]">Loading this week’s workout summary…</p>
+        <QueryLoading
+          label="Loading this week’s workout summary"
+          onRetry={() => {
+            void sessionsQuery.refetch();
+            void workoutsQuery.refetch();
+          }}
+        />
       </Card>
     );
   }

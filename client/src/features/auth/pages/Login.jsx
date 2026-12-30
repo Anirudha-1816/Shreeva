@@ -55,8 +55,8 @@ export default function Login() {
             required
             placeholder="••••••••"
           />
-          <Button type="submit" disabled={loading} variant="primary" className="w-full py-3">
-            {loading ? 'Signing in...' : 'Sign In'}
+          <Button type="submit" pending={loading} pendingText="Signing in…" variant="primary" className="w-full py-3">
+            Sign In
           </Button>
         </form>
 

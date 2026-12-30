@@ -5,6 +5,7 @@ import { AuthProvider } from './features/auth/AuthContext.jsx';
 import { OfflineBadge } from './pwa/OfflineBadge.jsx';
 import { PwaStatusToasts } from './pwa/UpdateToast.jsx';
 import { IosInstallHint } from './pwa/IosInstallHint.jsx';
+import { ApiProgress } from './Components/ApiProgress.jsx';
 import { ThemeProvider } from './hooks/useTheme.jsx';
 import './index.css';
 
@@ -30,6 +31,7 @@ createRoot(document.getElementById('root')).render(
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
         <App />
+        <ApiProgress />
         <OfflineBadge />
         <PwaStatusToasts />
         <IosInstallHint />

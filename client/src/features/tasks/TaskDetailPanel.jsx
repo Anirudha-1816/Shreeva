@@ -651,7 +651,7 @@ export function TaskDetailPanel({
                   <input aria-label="Task due time" type="time" value={draft.dueTime} onChange={(event) => updateDraft('dueTime', event.target.value)} className={inputClassName} />
                 </PropertyRow>
                 <PropertyRow label="Tags">
-                  <input aria-label="Task tags" value={draft.tagsText} onChange={(event) => updateDraft('tagsText', event.target.value)} placeholder="Separate tags with commas" className={inputClassName} />
+                  <input aria-label="Task tags" value={draft.tagsText} onChange={(event) => updateDraft('tagsText', event.target.value)} placeholder="Tags" className={inputClassName} />
                 </PropertyRow>
                 <PropertyRow label="Linked goal">
                   <select aria-label="Linked goal" value={draft.goalId} onChange={(event) => updateDraft('goalId', event.target.value)} className={inputClassName}>

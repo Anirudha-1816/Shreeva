@@ -237,6 +237,8 @@ export default function WorkoutSplitsView() {
           </div>
           <Button
             variant="primary"
+            pending={usePredefinedMutation.isPending}
+            pendingText="Setting up…"
             disabled={usePredefinedMutation.isPending}
             onClick={() => setActivationTarget({
               type: 'predefined',
@@ -244,7 +246,7 @@ export default function WorkoutSplitsView() {
               name: selectedPredefinedSplit.name,
             })}
           >
-            {usePredefinedMutation.isPending ? 'Setting up your plan...' : 'Use this plan'}
+            Use this plan
           </Button>
         </div>
         {usePredefinedMutation.error && (
@@ -432,8 +434,14 @@ export default function WorkoutSplitsView() {
             ))}
             {formError && <p role="alert" className="text-sm text-[var(--color-danger)]">{formError}</p>}
             <div className="flex gap-2">
-              <Button type="submit" variant="primary" disabled={isSaving}>
-                {isSaving ? 'Saving...' : formMode === 'edit' ? 'Save changes' : 'Save plan'}
+              <Button
+                type="submit"
+                variant="primary"
+                pending={isSaving}
+                pendingText="Saving…"
+                disabled={isSaving}
+              >
+                {formMode === 'edit' ? 'Save changes' : 'Save plan'}
               </Button>
               <Button type="button" variant="secondary" onClick={() => setFormMode(null)}>Cancel</Button>
             </div>
@@ -512,7 +520,9 @@ export default function WorkoutSplitsView() {
                           <Button
                             size="sm"
                             variant="secondary"
-                            disabled={split.isActive || setActiveMutation.isPending}
+                            pending={setActiveMutation.isPending && setActiveMutation.variables === split._id}
+                            pendingText="Updating…"
+                            disabled={split.isActive}
                             onClick={() => setActivationTarget({
                               type: 'saved',
                               id: split._id,

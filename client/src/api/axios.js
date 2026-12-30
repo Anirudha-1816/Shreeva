@@ -19,6 +19,18 @@ export const setAccessToken = (token) => {
   accessToken = token || null;
 };
 
+const emitRequestProgress = (type) => {
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new Event(`shreeva:api-request-${type}`));
+  }
+};
+
+const finishRequestProgress = (config) => {
+  if (!config?._shreevaProgressActive) return;
+  config._shreevaProgressActive = false;
+  emitRequestProgress('end');
+};
+
 const getRateLimitScope = (url = '') => {
   const path = getApiPath(url);
   if (/^auth\/refresh(\/|$)/.test(path)) return 'auth-refresh';
@@ -81,27 +93,36 @@ api.interceptors.request.use((config) => {
 
   const scope = getRateLimitScope(config.url);
   const cooldownUntil = rateLimitCooldowns.get(scope);
-  if (!cooldownUntil) return config;
-  if (cooldownUntil <= Date.now()) {
+  if (cooldownUntil && cooldownUntil > Date.now()) {
+    const retryAfter = Math.max(1, Math.ceil((cooldownUntil - Date.now()) / 1000));
+    const error = new AxiosError('Request paused until the server rate limit resets.', 'ERR_RATE_LIMITED', config);
+    error.response = {
+      status: 429,
+      statusText: 'Too Many Requests',
+      headers: { 'retry-after': String(retryAfter) },
+      data: { success: false, message: 'Too many requests, please try again later.' },
+      config,
+    };
+    return Promise.reject(error);
+  }
+  if (cooldownUntil) {
     rateLimitCooldowns.delete(scope);
-    return config;
   }
 
-  const retryAfter = Math.max(1, Math.ceil((cooldownUntil - Date.now()) / 1000));
-  const error = new AxiosError('Request paused until the server rate limit resets.', 'ERR_RATE_LIMITED', config);
-  error.response = {
-    status: 429,
-    statusText: 'Too Many Requests',
-    headers: { 'retry-after': String(retryAfter) },
-    data: { success: false, message: 'Too many requests, please try again later.' },
-    config,
-  };
-  return Promise.reject(error);
+  if (!config._shreevaProgressActive) {
+    config._shreevaProgressActive = true;
+    emitRequestProgress('start');
+  }
+  return config;
 });
 
 api.interceptors.response.use(
-  (response) => response,
+  (response) => {
+    finishRequestProgress(response.config);
+    return response;
+  },
   async (error) => {
+    finishRequestProgress(error.config);
     if (error.response?.status === 429) {
       const retryAfterMs = getRetryAfterMs(error.response.headers);
       if (retryAfterMs > 0) {

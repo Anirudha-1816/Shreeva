@@ -5,6 +5,7 @@ import { goalsApi } from '../../api';
 import { getApiErrorMessage } from '../../api/response';
 import { Button } from '../../Components/Button';
 import { ConfirmModal } from '../../Components/ConfirmModal';
+import { QueryLoading } from '../../Components/QueryLoading';
 import {
   CountFooter,
   DetailPanel,
@@ -152,11 +153,7 @@ export default function GoalsPage() {
   };
 
   if (goalsQuery.isPending) {
-    return (
-      <div className="flex min-h-[50vh] items-center justify-center">
-        <div className="h-8 w-8 animate-spin rounded-full border-2 border-[var(--color-accent)] border-t-transparent motion-reduce:animate-none" />
-      </div>
-    );
+    return <QueryLoading label="Loading goals" onRetry={() => goalsQuery.refetch()} />;
   }
 
   const panelOpen = isCreateOpen || Boolean(selectedGoal);
@@ -388,6 +385,7 @@ export default function GoalsPage() {
                           type="checkbox"
                           checked={Boolean(milestone.isCompleted)}
                           disabled={milestone.isCompleted || completeMilestoneMutation.isPending}
+                          aria-busy={completeMilestoneMutation.isPending && completeMilestoneMutation.variables?.milestoneId === milestone._id}
                           onChange={() => completeMilestoneMutation.mutate({
                             id: selectedGoal._id,
                             milestoneId: milestone._id,
@@ -398,6 +396,9 @@ export default function GoalsPage() {
                         <div className="min-w-0 flex-1">
                           <p className={`break-words text-sm ${milestone.isCompleted ? 'text-[var(--color-muted)] line-through' : 'text-[var(--color-text)]'}`}>
                             {milestone.title}
+                            {completeMilestoneMutation.isPending && completeMilestoneMutation.variables?.milestoneId === milestone._id && (
+                              <span className="ml-2 text-xs text-[var(--color-muted)]">Saving…</span>
+                            )}
                           </p>
                           {milestone.targetDate && (
                             <p className="mt-1 text-xs text-[var(--color-muted)]">
@@ -470,6 +471,7 @@ export default function GoalsPage() {
         message={`Delete "${goalToDelete?.title}" and its milestones? This action cannot be undone.`}
         confirmText="Delete"
         loadingText="Deleting..."
+        error={deleteMutation.error ? getApiErrorMessage(deleteMutation.error, 'Could not delete this goal.') : undefined}
         onConfirm={() => deleteMutation.mutate(goalToDelete._id)}
         onCancel={() => setGoalToDelete(null)}
         loading={deleteMutation.isPending}

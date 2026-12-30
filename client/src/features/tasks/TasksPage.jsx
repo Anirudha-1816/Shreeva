@@ -6,6 +6,7 @@ import { tasksApi } from '../../api';
 import { getApiErrorMessage } from '../../api/response';
 import { Button } from '../../Components/Button';
 import { ConfirmModal } from '../../Components/ConfirmModal';
+import { QueryLoading } from '../../Components/QueryLoading';
 import {
   CompactEmptyState,
   InlineAddRow,
@@ -193,7 +194,7 @@ function TaskPropertyEditor({
               type={mode === 'date' ? 'date' : 'text'}
               value={draft}
               onChange={(event) => setDraft(event.target.value)}
-              placeholder={mode === 'tags' ? 'Separate tags with commas' : placeholder}
+              placeholder={mode === 'tags' ? 'Tags' : placeholder}
               className="w-full rounded-[var(--radius-control)] border border-[var(--color-line)] bg-[var(--color-surface)] px-2.5 py-2 text-sm text-[var(--color-text)] placeholder:text-[var(--color-faint)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--color-accent)]"
             />
             
@@ -282,11 +283,27 @@ export default function TasksPage() {
   const completeMutation = useMutation({
     mutationFn: (id) => tasksApi.complete(id),
     onSuccess: (result, id) => {
-      invalidateTasks();
       if (result?.task?._id) {
         queryClient.setQueryData(['tasks', 'detail', id], result.task);
       }
+      setCompletionConfirmation(null);
     },
+    onMutate: async (id) => {
+      await queryClient.cancelQueries({ queryKey: ['tasks', filter] });
+      const previousTasks = queryClient.getQueryData(['tasks', filter]);
+      queryClient.setQueryData(['tasks', filter], (current = []) => (
+        Array.isArray(current)
+          ? current.map((task) => task._id === id ? { ...task, status: 'done' } : task)
+          : current
+      ));
+      return { previousTasks };
+    },
+    onError: (_mutationError, _id, context) => {
+      if (context?.previousTasks !== undefined) {
+        queryClient.setQueryData(['tasks', filter], context.previousTasks);
+      }
+    },
+    onSettled: () => invalidateTasks(),
   });
 
   const updateMutation = useMutation({
@@ -307,6 +324,7 @@ export default function TasksPage() {
       invalidateTasks();
       queryClient.setQueryData(['tasks', 'detail', parentTaskId], task);
       showToast('Subtask updated');
+      setCompletionConfirmation(null);
     },
     onError: (mutationError) => showToast(getApiErrorMessage(mutationError, 'Could not update subtask.')),
   });
@@ -390,11 +408,7 @@ export default function TasksPage() {
   });
 
   if (isPending) {
-    return (
-      <div className="flex min-h-[50vh] items-center justify-center">
-        <div className="h-8 w-8 animate-spin rounded-full border-2 border-[var(--color-accent)] border-t-transparent motion-reduce:animate-none" />
-      </div>
-    );
+    return <QueryLoading label="Loading tasks" onRetry={() => refetch()} />;
   }
 
   const rows = tasks.flatMap((task) => {
@@ -546,6 +560,9 @@ export default function TasksPage() {
                 />
                 <span className={subtask.completed ? 'text-[var(--color-muted)] line-through' : 'text-[var(--color-text)]'}>
                   {subtask.title}
+                  {subtaskMutation.isPending && subtaskMutation.variables?.subtaskId === subtask._id && (
+                    <span className="ml-2 text-xs text-[var(--color-muted)]">Saving…</span>
+                  )}
                 </span>
               </label>
             ))}
@@ -768,11 +785,23 @@ export default function TasksPage() {
         message={`"${completionConfirmation?.title}" will be marked complete and cannot be reopened.`}
         confirmText="Complete"
         confirmVariant="primary"
+        loading={completeMutation.isPending || subtaskMutation.isPending}
+        loadingText="Completing…"
+        error={completeMutation.error
+          ? getApiErrorMessage(completeMutation.error, 'Could not complete this task.')
+          : subtaskMutation.error
+            ? getApiErrorMessage(subtaskMutation.error, 'Could not complete this subtask.')
+            : undefined}
         onConfirm={() => {
           completionConfirmation?.onConfirm();
-          setCompletionConfirmation(null);
         }}
-        onCancel={() => setCompletionConfirmation(null)}
+        onCancel={() => {
+          if (!completeMutation.isPending && !subtaskMutation.isPending) {
+            setCompletionConfirmation(null);
+            completeMutation.reset();
+            subtaskMutation.reset();
+          }
+        }}
       />
     </div>
   );

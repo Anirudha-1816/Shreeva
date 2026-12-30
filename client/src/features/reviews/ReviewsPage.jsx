@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { reviewsApi } from '../../api';
 import { getApiErrorMessage } from '../../api/response';
 import { Button } from '../../Components/Button';
+import { QueryLoading } from '../../Components/QueryLoading';
 import { ProgressButton } from '../../motion/ProgressButton';
 
 const EMPTY_DAILY = { mood: '', win: '', lesson: '', tomorrowFocus: '' };
@@ -111,11 +112,7 @@ export default function ReviewsPage() {
   };
 
   if (currentQuery.isPending) {
-    return (
-      <div className="flex min-h-[50vh] items-center justify-center">
-        <div className="h-8 w-8 animate-spin rounded-full border-2 border-[var(--color-accent)] border-t-transparent motion-reduce:animate-none" />
-      </div>
-    );
+    return <QueryLoading label={`Loading ${period} review`} onRetry={() => currentQuery.refetch()} />;
   }
 
   return (

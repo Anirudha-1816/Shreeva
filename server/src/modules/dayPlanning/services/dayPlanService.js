@@ -175,7 +175,9 @@ export const awardDayPlanCompletion = async (userId, task) => {
   if (!plan) return null;
 
   const taskIds = [...new Set(
-    plan.blocks.map((block) => String(block.taskId)).filter(Boolean)
+    plan.blocks
+      .filter((block) => block.taskId != null)
+      .map((block) => String(block.taskId))
   )];
   if (!taskIds.length) return null;
   const tasks = await Task.find({

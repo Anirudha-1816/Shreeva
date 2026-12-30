@@ -15,13 +15,13 @@ export function PwaStatusToasts() {
     >
       {needRefresh ? (
         <div className="flex items-center gap-3">
-          <span>New version available</span>
+          <span>New updates are available</span>
           <button
             type="button"
             onClick={applyUpdate}
             className="touch-manipulation rounded-[var(--radius-control)] border border-[var(--color-accent)] bg-[var(--color-accent)] px-3 py-2 text-sm font-semibold text-white"
           >
-            Update
+            Update now
           </button>
         </div>
       ) : (

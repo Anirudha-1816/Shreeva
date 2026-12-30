@@ -523,7 +523,9 @@ export default function WorkoutHistoryView({
                           type="button"
                           size="sm"
                           variant="ghost"
-                          disabled={repeatMutation.isPending || isTodayCompleted}
+                          pending={repeatMutation.isPending && repeatMutation.variables?.sourceSessionId === sessionId}
+                          pendingText="Starting…"
+                          disabled={isTodayCompleted}
                           onClick={() => repeatMutation.mutate({ sourceSessionId: sessionId, weightUnit })}
                         >
                           Repeat
@@ -627,6 +629,8 @@ export default function WorkoutHistoryView({
                 ariaLabel="Press and hold to delete this workout"
                 label="Hold to delete"
                 disabled={deleteMutation.isPending}
+                pending={deleteMutation.isPending}
+                pendingText="Deleting…"
                 onConfirm={() => deleteMutation.mutate(deleteTarget.sessionId)}
               />
             </div>

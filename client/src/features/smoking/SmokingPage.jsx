@@ -4,6 +4,7 @@ import { smokingApi } from '../../api';
 import { getApiErrorMessage } from '../../api/response';
 import { Button } from '../../Components/Button';
 import { ConfirmModal } from '../../Components/ConfirmModal';
+import { QueryLoading } from '../../Components/QueryLoading';
 import { HoldButton } from '../../motion/HoldButton';
 import { ProgressButton } from '../../motion/ProgressButton';
 import { getDailyTargetStatus } from './dailyTargetStatus';
@@ -54,7 +55,7 @@ export default function SmokingPage() {
   });
 
   if (profileQuery.isLoading) {
-    return <div className="flex min-h-[50vh] items-center justify-center"><div className="h-8 w-8 animate-spin rounded-full border-2 border-[var(--color-accent)] border-t-transparent" /></div>;
+    return <QueryLoading label="Loading smoking profile" onRetry={() => profileQuery.refetch()} />;
   }
   if (profileQuery.error && profileQuery.error.response?.status !== 404) {
     return (
@@ -117,7 +118,7 @@ export default function SmokingPage() {
     );
   }
 
-  if (statsQuery.isPending) return <div className="flex justify-center py-20"><div className="h-8 w-8 animate-spin rounded-full border-2 border-[var(--color-accent)] border-t-transparent" /></div>;
+  if (statsQuery.isPending) return <QueryLoading label="Loading smoking statistics" onRetry={() => statsQuery.refetch()} />;
   if (statsQuery.error) {
     return (
       <div className="py-8 text-center text-sm text-[var(--color-danger)]">
@@ -185,6 +186,8 @@ export default function SmokingPage() {
           <HoldButton
             onConfirm={() => logCigaretteMutation.mutate()}
             disabled={logCigaretteMutation.isPending}
+            pending={logCigaretteMutation.isPending}
+            pendingText="Logging…"
             label="Hold to log cigarette"
             ariaLabel="Press and hold to log one cigarette"
             className="mt-4 w-full border-[var(--color-danger)] text-[var(--color-danger)]"
@@ -200,8 +203,27 @@ export default function SmokingPage() {
             className="mt-3 min-h-11 w-full rounded-[var(--radius-control)] border border-[var(--color-line)] bg-transparent px-3 py-2 text-base text-[var(--color-text)] sm:text-sm"
           />
           <div className="mt-3 flex gap-2">
-            <Button type="button" className="flex-1" disabled={logCravingMutation.isPending} onClick={() => logCravingMutation.mutate(true)}>Resisted</Button>
-            <Button type="button" variant="secondary" className="flex-1" disabled={logCravingMutation.isPending} onClick={() => logCravingMutation.mutate(false)}>Gave in</Button>
+            <Button
+              type="button"
+              className="flex-1"
+              pending={logCravingMutation.isPending && logCravingMutation.variables === true}
+              pendingText="Saving…"
+              disabled={logCravingMutation.isPending}
+              onClick={() => logCravingMutation.mutate(true)}
+            >
+              Resisted
+            </Button>
+            <Button
+              type="button"
+              variant="secondary"
+              className="flex-1"
+              pending={logCravingMutation.isPending && logCravingMutation.variables === false}
+              pendingText="Saving…"
+              disabled={logCravingMutation.isPending}
+              onClick={() => logCravingMutation.mutate(false)}
+            >
+              Gave in
+            </Button>
           </div>
         </div>
       </section>

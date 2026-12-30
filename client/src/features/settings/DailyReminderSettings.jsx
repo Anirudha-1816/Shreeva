@@ -20,6 +20,7 @@ const decodeVapidKey = (key) => {
 export default function DailyReminderSettings() {
   const queryClient = useQueryClient();
   const [permissionError, setPermissionError] = useState('');
+  const [requestingPermission, setRequestingPermission] = useState(false);
   const supported = isPushSupported();
   const configurationQuery = useQuery({
     queryKey: ['push-reminder-configuration'],
@@ -58,7 +59,7 @@ export default function DailyReminderSettings() {
   });
 
   const active = Boolean(statusQuery.data?.subscribed);
-  const pending = subscribeMutation.isPending || unsubscribeMutation.isPending;
+  const pending = requestingPermission || subscribeMutation.isPending || unsubscribeMutation.isPending;
   const error = subscribeMutation.error || unsubscribeMutation.error;
 
   const enableReminders = async () => {
@@ -72,24 +73,29 @@ export default function DailyReminderSettings() {
       return;
     }
 
-    let permission = Notification.permission;
-    if (permission === 'default') {
-      try {
-        permission = await Notification.requestPermission();
-      } catch (requestError) {
-        setPermissionError(
-          requestError instanceof Error
-            ? requestError.message
-            : 'Could not request notification permission.'
-        );
+    setRequestingPermission(true);
+    try {
+      let permission = Notification.permission;
+      if (permission === 'default') {
+        try {
+          permission = await Notification.requestPermission();
+        } catch (requestError) {
+          setPermissionError(
+            requestError instanceof Error
+              ? requestError.message
+              : 'Could not request notification permission.'
+          );
+          return;
+        }
+      }
+      if (permission !== 'granted') {
+        setPermissionError('Notifications are blocked. Allow them in your browser settings to enable reminders.');
         return;
       }
+      subscribeMutation.mutate();
+    } finally {
+      setRequestingPermission(false);
     }
-    if (permission !== 'granted') {
-      setPermissionError('Notifications are blocked. Allow them in your browser settings to enable reminders.');
-      return;
-    }
-    subscribeMutation.mutate();
   };
 
   return (
@@ -131,6 +137,8 @@ export default function DailyReminderSettings() {
         <Button
           type="button"
           variant={active ? 'secondary' : 'primary'}
+          pending={pending}
+          pendingText={requestingPermission ? 'Checking permission…' : 'Saving…'}
           disabled={
             !supported
             || pending
@@ -146,7 +154,7 @@ export default function DailyReminderSettings() {
             else enableReminders();
           }}
         >
-          {pending ? 'Saving…' : active ? 'Turn off reminders' : 'Enable daily reminders'}
+          {active ? 'Turn off reminders' : 'Enable daily reminders'}
         </Button>
       </div>
       {configurationQuery.data && !configurationQuery.data.enabled && (

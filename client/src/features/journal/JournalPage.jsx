@@ -4,6 +4,7 @@ import { journalApi } from '../../api';
 import { getApiErrorMessage } from '../../api/response';
 import { Button } from '../../Components/Button';
 import { ConfirmModal } from '../../Components/ConfirmModal';
+import { QueryLoading } from '../../Components/QueryLoading';
 import {
   CountFooter,
   DetailPanel,
@@ -99,7 +100,7 @@ export default function JournalPage() {
   };
 
   if (entriesQuery.isPending) {
-    return <div className="flex min-h-[50vh] items-center justify-center"><div className="h-8 w-8 animate-spin rounded-full border-2 border-[var(--color-accent)] border-t-transparent" /></div>;
+    return <QueryLoading label="Loading journal entries" onRetry={() => entriesQuery.refetch()} />;
   }
 
   const panelOpen = showCreate || Boolean(selectedEntry);
@@ -267,6 +268,7 @@ export default function JournalPage() {
         message="This entry will be permanently deleted."
         confirmText="Delete"
         loadingText="Deleting..."
+        error={deleteMutation.error ? getApiErrorMessage(deleteMutation.error, 'Could not delete this journal entry.') : undefined}
         onConfirm={() => deleteMutation.mutate(entryToDelete._id)}
         onCancel={() => setEntryToDelete(null)}
         loading={deleteMutation.isPending}

@@ -7,6 +7,9 @@ export function ProgressButton({
   result = null,
   className = '',
   disabled = false,
+  pendingText = 'Saving…',
+  successText = 'Saved',
+  errorText = 'Could not save',
   children,
   ...props
 }) {
@@ -39,44 +42,15 @@ export function ProgressButton({
     >
       <Button
         {...props}
-        disabled={disabled || pending}
-        aria-busy={pending}
-        className={`relative overflow-hidden ${
-          feedback === 'error' ? 'border border-[var(--color-danger)]' : ''
-        } ${className}`}
+        disabled={disabled}
+        pending={pending}
+        pendingText={pendingText}
+        result={feedback}
+        successText={successText}
+        errorText={errorText}
+        className={className}
       >
-        <span className="relative inline-grid">
-          <span className="invisible whitespace-nowrap" aria-hidden="true">{children}</span>
-          <motion.span
-            className="absolute inset-0 flex items-center justify-center whitespace-nowrap"
-            animate={{
-              opacity: pending || feedback === 'success' ? 0 : 1,
-              y: pending && !reducedMotion ? -8 : 0,
-            }}
-            transition={{ duration: reducedMotion ? 0 : 0.12, ease: [0.22, 1, 0.36, 1] }}
-          >
-            {children}
-          </motion.span>
-          {feedback === 'success' && (
-            <svg
-              aria-hidden="true"
-              viewBox="0 0 20 20"
-              className="absolute inset-0 m-auto h-5 w-5"
-              fill="none"
-            >
-              <motion.path
-                d="m4 10 4 4 8-8"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                initial={{ pathLength: 0 }}
-                animate={{ pathLength: 1 }}
-                transition={{ duration: reducedMotion ? 0 : 0.3 }}
-              />
-            </svg>
-          )}
-        </span>
+        {children}
         {pending && (
           <motion.span
             aria-hidden="true"

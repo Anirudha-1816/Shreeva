@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { questsApi } from '../../api';
 import { getApiErrorMessage } from '../../api/response';
 import { Button } from '../../Components/Button';
+import { QueryLoading } from '../../Components/QueryLoading';
 
 export default function QuestsPage() {
   const queryClient = useQueryClient();
@@ -14,7 +15,7 @@ export default function QuestsPage() {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['quests'] }),
   });
 
-  if (questsQuery.isPending) return <div className="flex min-h-[50vh] items-center justify-center"><div className="h-8 w-8 animate-spin rounded-full border-2 border-[var(--color-accent)] border-t-transparent" /></div>;
+  if (questsQuery.isPending) return <QueryLoading label="Loading quests" onRetry={() => questsQuery.refetch()} />;
   if (questsQuery.error) {
     return <div className="py-8 text-center text-sm text-[var(--color-danger)]">{getApiErrorMessage(questsQuery.error, 'Could not load quests.')} <button type="button" className="underline" onClick={() => questsQuery.refetch()}>Retry</button></div>;
   }
@@ -44,7 +45,14 @@ export default function QuestsPage() {
                 {quest.completed ? (
                   <span className="text-xs text-[var(--color-success)]">Completed</span>
                 ) : (
-                  <Button type="button" size="sm" disabled={completeMutation.isPending} onClick={() => completeMutation.mutate(quest.questKey)}>
+                  <Button
+                    type="button"
+                    size="sm"
+                    pending={completeMutation.isPending && completeMutation.variables === quest.questKey}
+                    pendingText="Completing…"
+                    disabled={completeMutation.isPending && completeMutation.variables === quest.questKey}
+                    onClick={() => completeMutation.mutate(quest.questKey)}
+                  >
                     Complete quest
                   </Button>
                 )}

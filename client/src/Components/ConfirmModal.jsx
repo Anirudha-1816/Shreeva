@@ -41,8 +41,15 @@ export function ConfirmModal({
           <Button type="button" variant="secondary" onClick={onCancel}>
             {cancelText}
           </Button>
-          <Button type="button" variant={confirmVariant} disabled={loading} onClick={onConfirm}>
-            {loading ? loadingText : confirmText}
+          <Button
+            type="button"
+            variant={confirmVariant}
+            pending={loading}
+            pendingText={loadingText}
+            disabled={loading}
+            onClick={onConfirm}
+          >
+            {confirmText}
           </Button>
         </div>
       </div>

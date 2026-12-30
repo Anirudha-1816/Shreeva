@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { leaderboardApi } from '../../api';
 import { getApiErrorMessage } from '../../api/response';
+import { QueryLoading } from '../../Components/QueryLoading';
 import { ProfileAvatar } from '../../Components/ProfileAvatar';
 import { CountFooter, NotionTable, TableHeader } from '../../Components/Notion';
 
@@ -14,7 +15,7 @@ export default function LeaderboardPage() {
     queryFn: ({ signal }) => leaderboardApi.getUserRanking(undefined, { signal }),
   });
 
-  if (leaderboardQuery.isPending) return <div className="flex min-h-[50vh] items-center justify-center"><div className="h-8 w-8 animate-spin rounded-full border-2 border-[var(--color-accent)] border-t-transparent" /></div>;
+  if (leaderboardQuery.isPending) return <QueryLoading label="Loading leaderboard" onRetry={() => leaderboardQuery.refetch()} />;
   if (leaderboardQuery.error) return <div className="py-8 text-center text-sm text-[var(--color-danger)]">{getApiErrorMessage(leaderboardQuery.error, 'Could not load the leaderboard.')}</div>;
 
   const leaderboard = leaderboardQuery.data || [];

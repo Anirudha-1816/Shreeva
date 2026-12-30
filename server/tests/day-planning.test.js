@@ -260,3 +260,40 @@ test('day-plan bonus is withheld while any assigned task is unfinished', async (
     XpEvent.findOne = originals.eventFindOne;
   }
 });
+
+test('unassigned day-plan blocks are excluded when checking completed tasks', async () => {
+  const originals = {
+    dayPlanFindOne: DayPlan.findOne,
+    taskFind: Task.find,
+  };
+  const userId = new mongoose.Types.ObjectId();
+  const taskId = new mongoose.Types.ObjectId();
+  let taskFilter;
+  DayPlan.findOne = () => ({
+    lean: async () => ({
+      _id: new mongoose.Types.ObjectId(),
+      blocks: [{ taskId }, { taskId: null }],
+    }),
+  });
+  Task.find = (filter) => {
+    taskFilter = filter;
+    return {
+      select() { return this; },
+      lean: async () => [{ status: 'todo' }],
+    };
+  };
+
+  try {
+    const reward = await awardDayPlanCompletion(userId, {
+      _id: taskId,
+      status: 'done',
+      dueDate: new Date('2026-03-09T00:00:00.000Z'),
+    });
+
+    assert.deepEqual(taskFilter._id.$in.map(String), [String(taskId)]);
+    assert.equal(reward, null);
+  } finally {
+    DayPlan.findOne = originals.dayPlanFindOne;
+    Task.find = originals.taskFind;
+  }
+});

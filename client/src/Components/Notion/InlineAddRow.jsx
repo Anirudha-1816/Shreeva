@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
+import { Spinner } from '../Spinner';
 
 function PlusIcon() {
   return (
@@ -144,6 +145,12 @@ export function InlineAddRow({
               <span aria-hidden="true" className="text-[var(--color-muted)]">
                 <PlusIcon />
               </span>
+              {isSubmitting && (
+                <span className="inline-flex items-center gap-2 text-xs text-[var(--color-muted)]" role="status">
+                  <Spinner label={`Adding ${itemName}`} />
+                  Adding…
+                </span>
+              )}
               <input
                 ref={inputRef}
                 id={inputId}
@@ -190,6 +197,7 @@ export function InlineAddRow({
           {errorMessage}
         </motion.p>
       )}
+      {isSubmitting && <span className="sr-only" role="status" aria-live="polite">Adding {itemName}…</span>}
       {!errorMessage && hint && (
         <p className="px-3 py-1 text-xs text-[var(--color-muted)]">{hint}</p>
       )}

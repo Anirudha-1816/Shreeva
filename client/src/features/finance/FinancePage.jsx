@@ -7,6 +7,7 @@ import { Input } from '../../Components/Input';
 import { Button } from '../../Components/Button';
 import { ProgressBar } from '../../Components/ProgressBar';
 import { EmptyState } from '../../Components/EmptyState';
+import { QueryLoading } from '../../Components/QueryLoading';
 import { formatCurrency } from '../../utils/formatCurrency';
 
 export default function FinancePage() {
@@ -92,7 +93,7 @@ export default function FinancePage() {
   const incomeCategories = categories.filter(c => c.type === 'income');
 
   if (txPending) {
-    return <div className="min-h-screen flex items-center justify-center"><div className="w-8 h-8 border-2 border-[var(--color-accent)] border-t-transparent rounded-full animate-spin" /></div>;
+    return <QueryLoading label="Loading transactions" onRetry={refetchTx} />;
   }
 
   if (txError) {
@@ -181,8 +182,8 @@ export default function FinancePage() {
                 {(newTransaction.type === 'expense' ? expenseCategories : incomeCategories).map(c => <option key={c._id} value={c._id}>{c.icon} {c.name}</option>)}
               </Input>
               <Input label="Note" value={newTransaction.note} onChange={(e) => setNewTransaction({...newTransaction, note: e.target.value})} placeholder="Optional" />
-              <Button type="submit" disabled={createTxMutation.isPending} variant="primary" className="md:col-span-1">
-                {createTxMutation.isPending ? 'Adding...' : 'Add'}
+              <Button type="submit" pending={createTxMutation.isPending} pendingText="Adding…" disabled={createTxMutation.isPending} variant="primary" className="md:col-span-1">
+                Add
               </Button>
             </form>
           </Card>
@@ -226,7 +227,7 @@ export default function FinancePage() {
                 <Input label="Name" value={newCategory.name} onChange={(e) => setNewCategory({...newCategory, name: e.target.value})} />
                 <Input label="Icon" value={newCategory.icon} onChange={(e) => setNewCategory({...newCategory, icon: e.target.value})} placeholder="💰" />
                 <Input label="Color" type="color" value={newCategory.color} onChange={(e) => setNewCategory({...newCategory, color: e.target.value})} className="h-10" />
-                <Button type="submit" disabled={createCatMutation.isPending} variant="primary">Add Category</Button>
+                <Button type="submit" pending={createCatMutation.isPending} pendingText="Adding…" variant="primary">Add Category</Button>
               </form>
               <div className="mt-4 space-y-2">
                 {expenseCategories.map(c => (
@@ -244,7 +245,7 @@ export default function FinancePage() {
                 <Input label="Name" value={newCategory.name} onChange={(e) => setNewCategory({...newCategory, name: e.target.value})} />
                 <Input label="Icon" value={newCategory.icon} onChange={(e) => setNewCategory({...newCategory, icon: e.target.value})} placeholder="💼" />
                 <Input label="Color" type="color" value={newCategory.color} onChange={(e) => setNewCategory({...newCategory, color: e.target.value})} className="h-10" />
-                <Button type="submit" disabled={createCatMutation.isPending} variant="primary">Add Category</Button>
+                <Button type="submit" pending={createCatMutation.isPending} pendingText="Adding…" variant="primary">Add Category</Button>
               </form>
               <div className="mt-4 space-y-2">
                 {incomeCategories.map(c => (
@@ -274,7 +275,7 @@ export default function FinancePage() {
                 <option value="monthly">Monthly</option>
                 <option value="yearly">Yearly</option>
               </select>
-              <Button type="submit" disabled={createBudgetMutation.isPending} variant="primary">Set Budget</Button>
+              <Button type="submit" pending={createBudgetMutation.isPending} pendingText="Saving…" variant="primary">Set Budget</Button>
             </form>
           </Card>
 
@@ -327,7 +328,7 @@ export default function FinancePage() {
               <Input label="Goal Name" value={newSavings.name} onChange={(e) => setNewSavings({...newSavings, name: e.target.value})} placeholder="Vacation Fund" required />
               <Input label="Target Amount (₹)" type="number" step="0.01" value={newSavings.targetAmount} onChange={(e) => setNewSavings({...newSavings, targetAmount: e.target.value})} placeholder="0.00" required />
               <Input label="Current Amount (₹)" type="number" step="0.01" value={newSavings.currentAmount} onChange={(e) => setNewSavings({...newSavings, currentAmount: parseFloat(e.target.value)})} placeholder="0.00" />
-              <Button type="submit" disabled={createSavingsMutation.isPending} variant="primary">Create Goal</Button>
+              <Button type="submit" pending={createSavingsMutation.isPending} pendingText="Creating…" variant="primary">Create Goal</Button>
             </form>
           </Card>
 
@@ -350,7 +351,7 @@ export default function FinancePage() {
                   {!goal.isCompleted && (
                     <form onSubmit={(e) => { e.preventDefault(); const amount = parseFloat(e.target[0].value); if (amount) addSavingsMutation.mutate({ goalId: goal._id, amount }); }} className="mt-3 flex gap-2">
                       <input type="number" step="0.01" placeholder="Add amount (₹)" className="min-h-11 min-w-0 flex-1 rounded-lg border border-[var(--color-line)] bg-[var(--color-surface-2)] px-3 py-2 text-base text-white focus:outline-none focus:border-white sm:text-sm" />
-                      <Button type="submit" variant="primary" size="sm">Add</Button>
+                      <Button type="submit" pending={addSavingsMutation.isPending && addSavingsMutation.variables?.goalId === goal._id} pendingText="Adding…" disabled={addSavingsMutation.isPending} variant="primary" size="sm">Add</Button>
                     </form>
                   )}
                 </Card>

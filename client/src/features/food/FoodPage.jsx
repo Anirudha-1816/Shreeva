@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { foodApi } from '../../api';
 import { getApiErrorMessage } from '../../api/response';
 import { Button } from '../../Components/Button';
+import { Spinner } from '../../Components/Spinner';
 import { DetailPanel } from '../../Components/Notion';
 import { ProgressButton } from '../../motion/ProgressButton';
 
@@ -116,6 +117,8 @@ export default function FoodPage() {
               type="button"
               variant="secondary"
               size="sm"
+              pending={logWaterMutation.isPending && logWaterMutation.variables === amount}
+              pendingText="Logging…"
               disabled={logWaterMutation.isPending}
               onClick={() => logWaterMutation.mutate(amount)}
             >
@@ -138,11 +141,16 @@ export default function FoodPage() {
             <div key={meal._id} className="flex min-h-[46px] flex-col items-stretch gap-2 border-b border-[var(--color-line)] px-4 py-3 last:border-b-0 hover:bg-[var(--color-hover)] sm:flex-row sm:items-center sm:justify-between">
               <button
                 type="button"
+                aria-busy={toggleFavoriteMutation.isPending && toggleFavoriteMutation.variables === meal._id}
+                disabled={toggleFavoriteMutation.isPending && toggleFavoriteMutation.variables === meal._id}
                 onClick={() => toggleFavoriteMutation.mutate(meal._id)}
                 aria-label={meal.isFavorite ? `Remove ${meal.name} from favorites` : `Add ${meal.name} to favorites`}
                 className="min-w-0 flex-1 text-left"
               >
-                <span className="block truncate text-sm font-medium text-[var(--color-text)]">{meal.name}</span>
+                <span className="flex items-center gap-2 text-sm font-medium text-[var(--color-text)]">
+                  {toggleFavoriteMutation.isPending && toggleFavoriteMutation.variables === meal._id && <Spinner label="Updating favorite" />}
+                  <span className="truncate">{meal.name}</span>
+                </span>
                 <span className="text-xs capitalize text-[var(--color-muted)]">{meal.mealType} · {meal.calories || 0} kcal</span>
               </button>
               <span className="self-end whitespace-nowrap text-xs text-[var(--color-muted)] sm:self-auto">{meal.protein || 0}P / {meal.carbs || 0}C / {meal.fat || 0}F</span>
@@ -158,7 +166,7 @@ export default function FoodPage() {
         footer={
           <>
             <Button type="button" variant="secondary" onClick={() => setShowMealForm(false)}>Cancel</Button>
-            <ProgressButton type="submit" form="meal-form" pending={logMealMutation.isPending}>Save meal</ProgressButton>
+            <ProgressButton type="submit" form="meal-form" pending={logMealMutation.isPending} pendingText="Saving meal…">Save meal</ProgressButton>
           </>
         }
       >

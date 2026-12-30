@@ -206,8 +206,8 @@ export default function Signup() {
             </p>
           )}
 
-          <Button type="submit" disabled={loading} variant="primary" className="w-full py-3 mt-4">
-            {loading ? 'Creating Account...' : 'Create Account'}
+          <Button type="submit" pending={loading} pendingText="Creating account…" variant="primary" className="w-full py-3 mt-4">
+            Create Account
           </Button>
         </form>
 

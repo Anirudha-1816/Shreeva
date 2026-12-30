@@ -5,6 +5,8 @@ import { notesApi } from '../../api';
 import { getApiErrorMessage } from '../../api/response';
 import { Button } from '../../Components/Button';
 import { ConfirmModal } from '../../Components/ConfirmModal';
+import { QueryLoading } from '../../Components/QueryLoading';
+import { Spinner } from '../../Components/Spinner';
 import {
   CountFooter,
   DetailPanel,
@@ -120,11 +122,7 @@ export default function NotesPage() {
   };
 
   if (notesQuery.isPending) {
-    return (
-      <div className="flex min-h-[50vh] items-center justify-center">
-        <div className="h-8 w-8 animate-spin rounded-full border-2 border-[var(--color-accent)] border-t-transparent motion-reduce:animate-none" />
-      </div>
-    );
+    return <QueryLoading label="Loading notes" onRetry={() => notesQuery.refetch()} />;
   }
 
   const panelOpen = isCreateOpen || Boolean(selectedNote);
@@ -141,6 +139,12 @@ export default function NotesPage() {
           options={[{ label: 'New note with details', onSelect: openCreate }]}
         />
       </header>
+
+      {pinMutation.error && (
+        <p role="alert" className="text-sm text-[var(--color-danger)]">
+          {getApiErrorMessage(pinMutation.error, 'Could not update this note.')}
+        </p>
+      )}
 
       <div role="tablist" aria-label="Note views" className="flex gap-1 border-b border-[var(--color-line)]">
         {[
@@ -208,12 +212,16 @@ export default function NotesPage() {
                 <button
                   type="button"
                   aria-label={note.pinned ? `Unpin ${note.title || 'Untitled'}` : `Pin ${note.title || 'Untitled'}`}
+                  aria-busy={pinMutation.isPending && pinMutation.variables?.id === note._id}
+                  disabled={pinMutation.isPending && pinMutation.variables?.id === note._id}
                   onClick={() => pinMutation.mutate({ id: note._id, pinned: note.pinned })}
                   className={`min-h-11 rounded-full px-3 text-xs ${
                     note.pinned ? 'bg-[var(--color-accent)]/15 text-[var(--color-accent)]' : 'bg-[var(--color-surface-2)]'
                   }`}
                 >
-                  {note.pinned ? 'Pinned' : 'Pin note'}
+                  {pinMutation.isPending && pinMutation.variables?.id === note._id
+                    ? <><Spinner label="Updating pin" /> Saving…</>
+                    : note.pinned ? 'Pinned' : 'Pin note'}
                 </button>
                 <span className="shrink-0">
                   Updated {note.updatedAt ? new Date(note.updatedAt).toLocaleDateString() : '—'}
@@ -253,10 +261,14 @@ export default function NotesPage() {
                   <button
                     type="button"
                     aria-label={note.pinned ? `Unpin ${note.title || 'Untitled'}` : `Pin ${note.title || 'Untitled'}`}
+                    aria-busy={pinMutation.isPending && pinMutation.variables?.id === note._id}
+                    disabled={pinMutation.isPending && pinMutation.variables?.id === note._id}
                     onClick={() => pinMutation.mutate({ id: note._id, pinned: note.pinned })}
                     className={`rounded-full px-2 py-0.5 text-xs ${note.pinned ? 'bg-[var(--color-accent)]/15 text-[var(--color-accent)]' : 'text-[var(--color-faint)]'}`}
                   >
-                    {note.pinned ? 'Pinned' : 'No'}
+                    {pinMutation.isPending && pinMutation.variables?.id === note._id
+                      ? <Spinner label="Updating pin" />
+                      : note.pinned ? 'Pinned' : 'No'}
                   </button>
                 </td>
                 <td className="whitespace-nowrap px-3 py-1.5 text-sm text-[var(--color-muted)]">
@@ -320,7 +332,7 @@ export default function NotesPage() {
           />
           <PropertyList>
             <PropertyRow label="Tags">
-              <input value={draft.tagsText} onChange={(event) => updateDraft('tagsText', event.target.value)} placeholder="Separate tags with commas" className={inputClassName} />
+              <input value={draft.tagsText} onChange={(event) => updateDraft('tagsText', event.target.value)} placeholder="Tags" className={inputClassName} />
             </PropertyRow>
             <PropertyRow label="Pinned">
               <input type="checkbox" checked={draft.pinned} onChange={(event) => updateDraft('pinned', event.target.checked)} className="accent-[var(--color-accent)]" />
@@ -339,6 +351,7 @@ export default function NotesPage() {
         message={`Delete "${noteToDelete?.title || 'Untitled'}"? This action cannot be undone.`}
         confirmText="Delete"
         loadingText="Deleting..."
+        error={deleteMutation.error ? getApiErrorMessage(deleteMutation.error, 'Could not delete this note.') : undefined}
         onConfirm={() => deleteMutation.mutate(noteToDelete._id)}
         onCancel={() => setNoteToDelete(null)}
         loading={deleteMutation.isPending}

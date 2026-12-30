@@ -5,6 +5,7 @@ import { setAccessToken } from '../../api/axios';
 import { getApiErrorMessage } from '../../api/response';
 import { Button } from '../../Components/Button';
 import { ConfirmModal } from '../../Components/ConfirmModal';
+import { QueryLoading } from '../../Components/QueryLoading';
 import { ProfileAvatar } from '../../Components/ProfileAvatar';
 import { useDialogFocus } from '../../Components/useDialogFocus';
 import { InstallMenuItem } from '../../pwa/InstallMenuItem.jsx';
@@ -98,10 +99,19 @@ export default function SettingsPage() {
   });
   const updateSettingsMutation = useMutation({
     mutationFn: settingsApi.updateSettings,
+    onMutate: async (changes) => {
+      await queryClient.cancelQueries({ queryKey: ['settings'] });
+      const previousSettings = queryClient.getQueryData(['settings']);
+      queryClient.setQueryData(['settings'], (current) => ({ ...current, ...changes }));
+      return { previousSettings };
+    },
+    onError: (_error, _changes, context) => {
+      if (context?.previousSettings) queryClient.setQueryData(['settings'], context.previousSettings);
+    },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['settings'] });
       queryClient.invalidateQueries({ queryKey: ['dashboard'] });
     },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ['settings'] }),
   });
   const uploadPhotoMutation = useMutation({
     mutationFn: authApi.uploadProfilePhoto,
@@ -120,7 +130,7 @@ export default function SettingsPage() {
   });
 
   if (settingsQuery.isPending) {
-    return <div className="flex min-h-[50vh] items-center justify-center"><div className="h-8 w-8 animate-spin rounded-full border-2 border-[var(--color-accent)] border-t-transparent" /></div>;
+    return <QueryLoading label="Loading settings" onRetry={() => settingsQuery.refetch()} />;
   }
   if (settingsQuery.error || !settingsQuery.data) {
     return (
@@ -178,10 +188,12 @@ export default function SettingsPage() {
             type="button"
             variant="secondary"
             size="sm"
+            pending={uploadPhotoMutation.isPending}
+            pendingText="Uploading…"
             disabled={uploadPhotoMutation.isPending}
             onClick={() => fileInputRef.current?.click()}
           >
-            {uploadPhotoMutation.isPending ? 'Uploading…' : user?.profilePhoto ? 'Change photo' : 'Upload photo'}
+            {user?.profilePhoto ? 'Change photo' : 'Upload photo'}
           </Button>
         </div>
         {uploadPhotoMutation.error && (
