@@ -9,9 +9,12 @@ export default function ExercisePicker({
   const [open, setOpen] = useState(startOpen);
   if (!open) {
     return (
-      <button type="button" disabled={disabled} onClick={() => setOpen(true)} className="h-12 w-full rounded-xl border border-dashed border-[var(--color-line)] text-sm text-[var(--color-text)]">
-        + Add exercise
-      </button>
+      <div>
+        <button type="button" disabled={disabled} title={disabled ? 'Wait for the current workout action to finish.' : undefined} onClick={() => setOpen(true)} className="h-12 w-full rounded-xl border border-dashed border-[var(--color-line)] text-sm text-[var(--color-text)]">
+          + Add exercise
+        </button>
+        {disabled && <p className="mt-1 text-xs text-[var(--color-muted)]">Exercise changes are paused while this workout action finishes.</p>}
+      </div>
     );
   }
   const filters = [
@@ -20,6 +23,7 @@ export default function ExercisePicker({
   ];
   return (
     <div className="space-y-2 rounded-xl border border-[var(--color-line)] p-3">
+      {disabled && <p className="text-xs text-[var(--color-muted)]">Exercise changes are paused while this workout action finishes.</p>}
       <input type="search" aria-label="Search exercises" placeholder="Search exercises" className={box} value={search} onChange={(event) => onSearch(event.target.value)} />
       <div className="grid grid-cols-2 gap-2">
         {filters.map(([key, all, value, change]) => (
@@ -34,7 +38,7 @@ export default function ExercisePicker({
       <ul className="max-h-64 overflow-y-auto">
         {exercises.slice(0, 40).map((exercise) => (
           <li key={exercise._id}>
-            <button type="button" disabled={disabled} className="min-h-11 w-full py-2 text-left text-sm text-[var(--color-text)]" onClick={() => { onAdd(exercise._id); onSearch(''); setOpen(false); }}>
+            <button type="button" disabled={disabled} title={disabled ? 'Wait for the current workout action to finish.' : undefined} className="min-h-11 w-full break-words py-2 text-left text-sm text-[var(--color-text)] [overflow-wrap:anywhere]" onClick={() => { onAdd(exercise._id); onSearch(''); setOpen(false); }}>
               {exercise.name}
             </button>
           </li>
@@ -45,7 +49,7 @@ export default function ExercisePicker({
           {loading ? 'Loading exercises…' : 'No matches. Clear the search or filters.'}
         </p>
       )}
-      <button type="button" className="h-11 text-sm text-[var(--color-muted)]" onClick={() => setOpen(false)}>Close</button>
+      <button type="button" className="min-h-11 text-sm text-[var(--color-muted)]" onClick={() => setOpen(false)}>Close</button>
     </div>
   );
 }

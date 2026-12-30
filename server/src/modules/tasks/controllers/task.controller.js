@@ -1,4 +1,5 @@
 import { asyncHandler } from '../../../utils/asyncHandler.js';
+import { ApiError } from '../../../utils/ApiError.js';
 import * as taskService from '../services/taskService.js';
 
 export const createTask = asyncHandler(async (req, res) => {
@@ -20,6 +21,15 @@ export const getTodayTasks = asyncHandler(async (req, res) => {
 
 export const getOverdueTasks = asyncHandler(async (req, res) => {
   const tasks = await taskService.getOverdueTasks(req.user._id);
+  res.json({ success: true, data: tasks });
+});
+
+export const getSchedulableTasks = asyncHandler(async (req, res) => {
+  const search = req.query.search ?? '';
+  if (typeof search !== 'string' || search.length > 100) {
+    throw new ApiError(400, 'Task search must be a string of 100 characters or fewer');
+  }
+  const tasks = await taskService.getSchedulableTasks(req.user._id, search);
   res.json({ success: true, data: tasks });
 });
 

@@ -11,6 +11,7 @@ import { InstallMenuItem } from '../../pwa/InstallMenuItem.jsx';
 const ICONS = {
   home: <><path d="m3 10 9-7 9 7" /><path d="M5 9v11h14V9M9 20v-6h6v6" /></>,
   tasks: <><rect x="4" y="3" width="16" height="18" rx="2" /><path d="m8 12 2.5 2.5L16 9M8 7h8M8 17h3" /></>,
+  dayPlanning: <><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M16 3v4M8 3v4M3 10h18m-13 4h3m-3 3h7" /></>,
   habits: <><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="4" /><path d="m15 9 4-4" /></>,
   finance: <><ellipse cx="12" cy="6" rx="8" ry="3" /><path d="M4 6v5c0 1.7 3.6 3 8 3 1.5 0 2.9-.2 4.1-.5M4 11v5c0 1.7 3.6 3 8 3 1.8 0 3.4-.3 4.6-.7" /><path d="M20 14v6m-3-3h6" /></>,
   fitness: <><path d="m6.5 6.5 11 11M4 9l5-5M15 20l5-5M3 7l4-4M17 21l4-4" /><path d="m7 17 10-10" /></>,
@@ -72,6 +73,7 @@ const NAV_GROUPS = [
     key: 'plan',
     label: 'Plan',
     modules: [
+      { key: 'dayPlanning', label: 'Manage Your Day', icon: 'dayPlanning', path: '/app/day-planning' },
       { key: 'goals', label: 'Goals', icon: 'goals', path: '/app/goals' },
       { key: 'quests', label: 'Quests', icon: 'quests', path: '/app/quests' },
     ],

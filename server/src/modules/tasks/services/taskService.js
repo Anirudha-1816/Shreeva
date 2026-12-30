@@ -6,9 +6,14 @@ import { checkAchievements } from '../../gamification/services/achievementServic
 import { ApiError } from '../../../utils/ApiError.js';
 import { withoutUserId } from '../../../utils/withoutUserId.js';
 import { startOfUtcDay, startOfNextUtcDay } from '../../../utils/date.js';
+import {
+  awardDayPlanCompletion,
+  unlinkTaskFromPlans,
+} from '../../dayPlanning/services/dayPlanService.js';
 
 const taskIdIsValid = (id) => mongoose.isValidObjectId(id);
 const taskTypeOf = (task) => task.taskType || (task.subtasks?.length ? 'complex' : 'normal');
+const dateValue = (value) => (value == null ? null : new Date(value).getTime());
 
 const getTaskProgress = (subtasks = []) => {
   const completed = subtasks.filter((subtask) => subtask.completed).length;
@@ -233,6 +238,22 @@ export const getOverdueTasks = async (userId) => {
   return tasks.map(toTaskResponse);
 };
 
+export const getSchedulableTasks = async (userId, search = '') => {
+  await normalizeLegacyTasks(userId);
+  const query = { userId, status: { $ne: 'done' } };
+  const normalizedSearch = String(search).trim();
+  if (normalizedSearch) {
+    const escapedSearch = normalizedSearch.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    query.title = { $regex: escapedSearch, $options: 'i' };
+  }
+  const tasks = await Task.find(query)
+    .select('title status taskType priority dueDate dueTime')
+    .sort({ dueDate: 1, priority: -1, title: 1 })
+    .limit(100)
+    .lean();
+  return tasks.map(toTaskResponse);
+};
+
 export const getTask = async (userId, taskId) => {
   requireValidTaskId(taskId);
   await normalizeLegacyTasks(userId);
@@ -250,12 +271,16 @@ export const completeTask = async (userId, taskId) => {
   if (taskTypeOf(task) === 'complex') {
     throw new ApiError(400, 'Complex Task completion is determined by its subtasks');
   }
-  if (task.status === 'done') return { task, alreadyCompleted: true };
+  if (task.status === 'done') {
+    await awardDayPlanCompletion(userId, task);
+    return { task, alreadyCompleted: true };
+  }
 
   task.status = 'done';
   task.completedAt = new Date();
   await task.save();
   const xpResult = await awardTaskCompletion(userId, task);
+  await awardDayPlanCompletion(userId, task);
   return { task, xpResult };
 };
 
@@ -282,6 +307,13 @@ export const updateTask = async (userId, taskId, data) => {
     { returnDocument: 'after', runValidators: true }
   );
   if (!task) throw new ApiError(404, 'Task not found');
+  const dueDateChanged = Object.hasOwn(data, 'dueDate')
+    && dateValue(existing.dueDate) !== dateValue(data.dueDate);
+  const dueTimeChanged = Object.hasOwn(data, 'dueTime')
+    && (existing.dueTime || null) !== (data.dueTime || null);
+  if (dueDateChanged || dueTimeChanged) {
+    await unlinkTaskFromPlans(userId, existing._id);
+  }
   return toTaskResponse(task);
 };
 
@@ -364,7 +396,10 @@ export const updateSubtask = async (userId, taskId, subtaskId, data) => {
   ).lean();
   if (!task) throw new ApiError(404, 'Subtask not found');
   const response = toTaskResponse(task);
-  if (response.status === 'done') await awardTaskCompletion(userId, response);
+  if (response.status === 'done') {
+    await awardTaskCompletion(userId, response);
+    await awardDayPlanCompletion(userId, response);
+  }
   return response;
 };
 
@@ -399,7 +434,10 @@ export const deleteSubtask = async (userId, taskId, subtaskId) => {
   ).lean();
   if (!task) throw new ApiError(404, 'Subtask not found');
   const response = toTaskResponse(task);
-  if (response.status === 'done') await awardTaskCompletion(userId, response);
+  if (response.status === 'done') {
+    await awardTaskCompletion(userId, response);
+    await awardDayPlanCompletion(userId, response);
+  }
   return response;
 };
 
@@ -407,5 +445,6 @@ export const deleteTask = async (userId, taskId) => {
   requireValidTaskId(taskId);
   const task = await Task.findOneAndDelete({ userId, _id: taskId });
   if (!task) throw new ApiError(404, 'Task not found');
+  await unlinkTaskFromPlans(userId, task._id);
   return { message: 'Task deleted' };
 };

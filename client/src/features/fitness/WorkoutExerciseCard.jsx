@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react';
 import { Card } from '../../Components/Card';
 import { Button } from '../../Components/Button';
 import { formatProgressionValue } from './progression.js';
@@ -8,9 +9,9 @@ const FIELDS = {
   duration: [['durationSeconds', 'Seconds']],
   distance: [['distanceMeters', 'Metres']],
 };
-const box = 'h-11 w-full min-w-0 rounded-lg border border-[var(--color-line)] bg-[var(--color-surface)] px-3 text-base text-[var(--color-text)]';
-const grid = 'grid grid-cols-[1.5rem_1fr_1fr_2.75rem_2rem] items-center gap-2';
-const item = 'block w-full px-3 py-2.5 text-left text-sm disabled:opacity-40';
+const box = 'h-11 w-full min-w-0 appearance-none rounded-lg border border-[var(--color-line)] bg-[var(--color-surface)] px-1 text-center text-base text-[var(--color-text)] placeholder:italic placeholder:text-[var(--color-faint)]';
+const grid = 'grid grid-cols-[1.5rem_minmax(0,1fr)_minmax(0,1fr)_2.75rem_2.75rem] items-center gap-1';
+const item = 'block min-h-11 w-full px-3 py-2.5 text-left text-sm disabled:opacity-40';
 
 export default function WorkoutExerciseCard({
   exercise, previousSets, weightUnit, busy, isFirst, isLast, canSkip,
@@ -18,10 +19,17 @@ export default function WorkoutExerciseCard({
   onSetChange, onToggleSet, onAddSet, onRemoveSet, onNote, onMove, onSkip, onRemove,
   onUseSuggestion, onDismissSuggestion, onWeightStepChange,
 }) {
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef(null);
+  const menuTriggerRef = useRef(null);
   const fields = FIELDS[exercise.trackingType] || FIELDS.reps;
   const done = exercise.sets.filter((set) => set.completed).length;
   const target = exercise.sets[0];
   const lbs = weightUnit === 'lbs';
+  const canRemove = !busy;
+  const canMoveUp = !busy && !isFirst;
+  const canMoveDown = !busy && !isLast;
+  const canSkipExercise = !busy && done === 0;
   const show = (key, value) => {
     if (value === undefined) return '';
     return key === 'weightKg' && lbs ? Number((value * LBS_PER_KG).toFixed(2)) : value;
@@ -29,34 +37,67 @@ export default function WorkoutExerciseCard({
   const store = (key, value) => (
     key === 'weightKg' && lbs && value !== '' ? Number(value) / LBS_PER_KG : value
   );
-  const run = (action) => (event) => {
-    event.currentTarget.closest('details').open = false;
+  const run = (action) => () => {
+    setMenuOpen(false);
     action();
   };
 
+  useEffect(() => {
+    if (!menuOpen) return undefined;
+    const closeOnOutsideClick = (event) => {
+      if (!menuRef.current?.contains(event.target)) setMenuOpen(false);
+    };
+    const closeOnEscape = (event) => {
+      if (event.key !== 'Escape') return;
+      setMenuOpen(false);
+      menuTriggerRef.current?.focus();
+    };
+    document.addEventListener('pointerdown', closeOnOutsideClick);
+    document.addEventListener('keydown', closeOnEscape);
+    return () => {
+      document.removeEventListener('pointerdown', closeOnOutsideClick);
+      document.removeEventListener('keydown', closeOnEscape);
+    };
+  }, [menuOpen]);
+
   return (
-    <Card className="space-y-3 p-3">
+    <Card className={`relative space-y-3 p-3 ${menuOpen ? 'z-30' : ''}`}>
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
-          <h3 className="font-semibold text-[var(--color-text)]">{exercise.exerciseName}</h3>
+          <h3 className="break-words font-semibold text-[var(--color-text)] [overflow-wrap:anywhere]">{exercise.exerciseName}</h3>
           <p className={done && done === exercise.sets.length ? 'text-xs text-[var(--color-success)]' : 'text-xs text-[var(--color-muted)]'}>
             {done} of {exercise.sets.length} sets done
             {target?.targetMinReps !== undefined && `, target ${target.targetMinReps}-${target.targetMaxReps} reps`}
           </p>
         </div>
-        <details className="relative">
-          <summary aria-label={`Options for ${exercise.exerciseName}`} className="flex h-11 w-11 cursor-pointer list-none items-center justify-center rounded-lg text-xl text-[var(--color-muted)]">⋯</summary>
-          <div className="absolute right-0 z-20 w-44 overflow-hidden rounded-lg border border-[var(--color-line)] bg-[var(--color-surface)] text-[var(--color-text)] shadow-xl">
-            <button type="button" className={item} disabled={busy || isFirst} onClick={run(() => onMove(-1))}>Move up</button>
-            <button type="button" className={item} disabled={busy || isLast} onClick={run(() => onMove(1))}>Move down</button>
+        <div ref={menuRef} className={`relative shrink-0 ${menuOpen ? 'z-[60]' : ''}`}>
+          <button
+            ref={menuTriggerRef}
+            type="button"
+            aria-label={`Options for ${exercise.exerciseName}`}
+            aria-expanded={menuOpen}
+            className="flex h-11 w-11 items-center justify-center rounded-lg text-xl text-[var(--color-muted)]"
+            onClick={() => setMenuOpen((open) => !open)}
+          >
+            ⋯
+          </button>
+          {menuOpen && (
+            <div className="absolute right-0 top-full z-[60] mt-1 w-52 overflow-hidden rounded-lg border border-[var(--color-line)] bg-[var(--color-surface)] text-[var(--color-text)] shadow-xl">
+            <button type="button" className={item} disabled={!canMoveUp} title={isFirst ? 'This is already the first exercise.' : busy ? 'Workout changes are saving.' : undefined} onClick={run(() => onMove(-1))}>
+              {isFirst ? 'Move up (already first)' : 'Move up'}
+            </button>
+            <button type="button" className={item} disabled={!canMoveDown} title={isLast ? 'This is already the last exercise.' : busy ? 'Workout changes are saving.' : undefined} onClick={run(() => onMove(1))}>
+              {isLast ? 'Move down (already last)' : 'Move down'}
+            </button>
             {canSkip && (
-              <button type="button" className={item} disabled={busy || done > 0} onClick={run(onSkip)}>
-                {done > 0 ? 'Skip (has done sets)' : 'Skip exercise'}
+              <button type="button" className={item} disabled={!canSkipExercise} title={done > 0 ? 'Uncheck or remove completed sets before skipping.' : busy ? 'Workout changes are saving.' : undefined} onClick={run(onSkip)}>
+                {done > 0 ? 'Skip (completed sets)' : 'Skip exercise'}
               </button>
             )}
-            <button type="button" className={`${item} text-[var(--color-danger)]`} disabled={busy} onClick={run(onRemove)}>Remove exercise</button>
-          </div>
-        </details>
+            <button type="button" className={`${item} text-[var(--color-danger)]`} disabled={!canRemove} title={busy ? 'Workout changes are saving.' : undefined} onClick={run(onRemove)}>Remove exercise</button>
+            </div>
+          )}
+        </div>
       </div>
 
       {progressionEnabled && progression?.lastPerformance && (
@@ -150,6 +191,14 @@ export default function WorkoutExerciseCard({
           </span>
         ))}
       </div>
+      <p className="text-xs text-[var(--color-muted)]">
+        Enter the required reps, time, or distance before marking a set done.
+      </p>
+      {!!previousSets?.length && (
+        <p className="text-xs text-[var(--color-muted)]">
+          Faded numbers are from the previous workout. Enter a value to log it; checking an empty set copies the previous values.
+        </p>
+      )}
       {exercise.sets.map((set, index) => {
         const previous = previousSets?.[index];
         const [primary] = fields[0];
@@ -177,16 +226,28 @@ export default function WorkoutExerciseCard({
               aria-label={`Set ${index + 1} done`}
               aria-pressed={Boolean(set.completed)}
               disabled={busy || !canTick}
+              title={!canTick ? 'Enter a value or use the previous set before marking this set done.' : busy ? 'Workout changes are saving.' : undefined}
               onClick={() => onToggleSet(index, previous)}
               className={`h-11 rounded-lg border text-lg disabled:opacity-40 ${set.completed ? 'border-[var(--color-success)] bg-[var(--color-success)] text-black' : 'border-[var(--color-line)] text-[var(--color-muted)]'}`}
             >
               ✓
             </button>
-            <button type="button" aria-label={`Remove set ${index + 1}`} disabled={busy} onClick={() => onRemoveSet(index)} className="h-11 text-[var(--color-muted)]">×</button>
+            <button type="button" aria-label={`Remove set ${index + 1}`} title={busy ? 'Workout changes are saving.' : undefined} disabled={busy} onClick={() => onRemoveSet(index)} className="h-11 w-11 text-[var(--color-muted)]">×</button>
           </div>
         );
       })}
-      <button type="button" disabled={busy || exercise.sets.length >= 100} onClick={onAddSet} className="h-11 w-full rounded-lg text-left text-sm text-[var(--color-muted)]">+ Add set</button>
+      <button
+        type="button"
+        disabled={busy || exercise.sets.length >= 100}
+        title={exercise.sets.length >= 100 ? 'An exercise can have up to 100 sets.' : busy ? 'Workout changes are saving.' : undefined}
+        onClick={onAddSet}
+        className="h-11 w-full rounded-lg text-left text-sm text-[var(--color-muted)]"
+      >
+        + Add set
+      </button>
+      {exercise.sets.length >= 100 && (
+        <p className="text-xs text-[var(--color-muted)]">An exercise can have up to 100 sets.</p>
+      )}
       <input aria-label={`Note for ${exercise.exerciseName}`} className={box} placeholder="Add a note" value={exercise.notes || ''} disabled={busy} onChange={(event) => onNote(event.target.value)} />
     </Card>
   );

@@ -10,6 +10,7 @@ const Signup = lazy(() => import('./features/auth/pages/Signup'));
 // Dashboard pages
 const Dashboard = lazy(() => import('./features/dashboard/Dashboard'));
 const TasksPage = lazy(() => import('./features/tasks/TasksPage'));
+const ManageYourDayPage = lazy(() => import('./features/dayPlanning/ManageYourDayPage'));
 const HabitsPage = lazy(() => import('./features/habits/HabitsPage'));
 const FinancePage = lazy(() => import('./features/finance/FinancePage'));
 const FitnessPage = lazy(() => import('./features/fitness/FitnessPage'));
@@ -142,6 +143,7 @@ export default function App() {
                 <Route path="/app/dashboard" element={<Dashboard />} />
                 <Route path="/app/tasks" element={<TasksPage />} />
                 <Route path="/app/tasks/:taskId" element={<TasksPage />} />
+                <Route path="/app/day-planning" element={<ManageYourDayPage />} />
                 <Route path="/app/habits" element={<HabitsPage />} />
                 <Route path="/app/finance" element={<FinancePage />} />
                 <Route path="/app/fitness" element={<FitnessPage />} />

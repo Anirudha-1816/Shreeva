@@ -23,6 +23,7 @@ import leaderboardRoutes from './modules/leaderboard/routes/leaderboard.routes.j
 import fitnessRoutes from './modules/fitness/routes/fitness.routes.js';
 import dashboardRoutes from './modules/dashboard/routes/dashboard.routes.js';
 import pushReminderRoutes from './modules/pushReminders/routes/pushReminder.routes.js';
+import dayPlanRoutes from './modules/dayPlanning/routes/dayPlan.routes.js';
 
 dotenv.config();
 
@@ -77,6 +78,7 @@ app.use((req, res, next) => {
 // Routes
 app.use('/api/v1/auth', authRoutes);
 app.use('/api/v1/tasks', taskRoutes);
+app.use('/api/v1/day-planning', dayPlanRoutes);
 app.use('/api/v1/habits', habitRoutes);
 app.use('/api/v1/finance', financeRoutes);
 app.use('/api/v1/food', foodRoutes);

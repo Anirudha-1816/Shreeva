@@ -125,6 +125,7 @@ No Redis client, email/SMS provider, payments service, analytics vendor, or OAut
     │   │   ├── fitness/
     │   │   ├── food/
     │   │   ├── gamification/
+    │       │   ├── dayPlanning/
     │   │   ├── goals/
     │   │   ├── habits/
     │   │   ├── journal/
@@ -156,6 +157,7 @@ Client feature pages present:
 | Auth | `features/auth/AuthContext.jsx`, `AuthPage.jsx`, `pages/{Login,Signup}.jsx` |
 | Dashboard/layout | `features/dashboard/Dashboard.jsx`, `features/dashboard/DashboardAnalyticsCharts.jsx`, `features/dashboard/ChartCard.jsx`, `features/layout/DashboardLayout.jsx` |
 | Feature screens | `features/{finance,fitness,food,goals,journal,leaderboard,notes,quests,reviews,settings,sleep,smoking}/<Feature>Page.jsx`; fitness also has `WorkoutSplitsView.jsx` |
+| Day planning | `features/dayPlanning/ManageYourDayPage.jsx` |
 | Tasks/habits | `features/tasks/TasksPage.jsx`; `features/habits/HabitsPage.jsx` |
 
 Server feature files present (each module's files are in the named subdirectories):
@@ -165,6 +167,7 @@ Server feature files present (each module's files are in the named subdirectorie
 | Auth | `auth.controller.js`, `auth.routes.js`, `auth.service.js`, `user.model.js`, `auth.validator.js` |
 | Dashboard | `dashboard.controller.js`, `dashboard.routes.js`, `dashboardService.js` |
 | Tasks | `task.controller.js`, `task.routes.js`, `taskService.js`, `task.model.js`, `task.validator.js` |
+| Day planning | `dayPlan.controller.js`, `dayPlan.routes.js`, `dayPlanService.js`, `dayPlan.model.js`, `dayPlan.validator.js` |
 | Habits | `habit.controller.js`, `habit.routes.js`, `habitService.js`, `habit.model.js`, `habitLog.model.js`, `habit.validator.js`, `constants/habits.js` |
 | Finance | `finance.controller.js`, `finance.routes.js`, `financeService.js`, `transaction.model.js`, `category.model.js`, `budget.model.js`, `savingsGoal.model.js`, `recurringRule.model.js` |
 | Food | `food.controller.js`, `food.routes.js`, `foodService.js`, `meal.model.js` (also defines `WaterLog`) |
@@ -256,6 +259,7 @@ Base prefix is `/api/v1`. Except for auth, landing, and health, mounted API rout
 | `/auth` | `POST /signup`, `/login`, `/logout`, `/refresh`; `GET /me`, `/me/profile-photo`; `PUT /me/profile-photo` | Signup/login return an access JWT and set the HTTP-only refresh cookie. Refresh rotates that cookie and returns a new access JWT. Logout revokes and clears the refresh cookie. |
 | `/dashboard` | `GET /`, `GET /analytics?range=7d\|30d\|90d\|1y` | Legacy daily summary and protected aggregate-only dashboard analytics. Range is validated; analytics use the authenticated user ID and saved timezone/units, and omit disabled module data. |
 | `/tasks` | `GET /`, `/today`, `/overdue`, `/:id`, `/:id/subtasks`; `POST /`, `/:id/subtasks`; `PUT /:id`; `PATCH /:id/complete`, `/:id/subtasks/:subtaskId`; `DELETE /:id`, `/:id/subtasks/:subtaskId` | List filters: status, tag, view, page, limit; today accepts page/limit. `GET /:id` returns task data and derived progress for Complex Tasks; `GET /:id/subtasks` returns subtasks, progress, and parent status; subtask mutations return the refreshed parent task. Task and subtask inputs are Zod-validated. Task type is selected at creation; missing API taskType defaults to Normal for compatibility. Generic task updates cannot replace subtasks or taskType. |
+| `/day-planning` | `GET/POST /templates`; `PUT/DELETE /templates/:templateId`; `POST /plans`; `GET /plans/:dateKey`; `PUT /plans/:dateKey/blocks/:blockIndex/task` | Authenticated user-owned reusable day templates and one plan per date. Assignments reference existing open Tasks; scheduling sets the task due date/time to the plan date and block start. Completing all assigned tasks awards an idempotent 20 XP bonus subject to the daily cap. |
 | `/habits` | `GET /`, `/today-count`; `POST /`; `POST /:habitId/log`; `PUT /:habitId`; `DELETE /:habitId`; `DELETE /:habitId/logs/:logId` | Create/log payloads Zod-validated. |
 | `/finance` | `GET/POST /transactions`; `GET /summary/monthly`; `GET/POST /categories`; `GET/POST /budgets`; `GET /budgets/:categoryId/status`; `GET/POST /savings`; `POST /savings/:goalId/add`; `GET /export/csv` | Transactions accept startDate/endDate/type/page/limit; summary accepts year/month; categories type; budgets period; export date range. |
 | `/food` | `POST/GET /meals`; `GET /meals/favorites`; `PATCH /meals/:mealId/favorite`; `POST /water`; `GET /water/summary` | Meals filter by date; water body includes amount. |
@@ -292,6 +296,14 @@ There is no OpenAPI/Swagger specification. Read the relevant route, controller, 
 - Completing a Normal task, or completing a Complex task by completing its remaining subtasks (including deleting a pending subtask when all remaining subtasks are complete), awards the task's existing 10 XP (15 for high priority) idempotently and checks achievements. Dashboard and quest task counts treat each parent as one task, never count its subtasks separately.
 - “Today” includes tasks due today and tasks without `dueDate`. Task recurrence is only represented in fields; no recurring task generation service/route was found.
 - Recurrence is only represented in fields; no recurring task generation service/route was found.
+
+### Manage Your Day
+
+- Files: `client/src/features/dayPlanning/ManageYourDayPage.jsx` and `server/src/modules/dayPlanning/{routes,controllers,services,models,validations}`.
+- Users create reusable named templates (such as On day or Off day), apply one to a specific date, and assign existing open Tasks to its time blocks. Plans are per-date; automatic weekday recurrence is not implemented.
+- The task record remains authoritative for title, status, subtasks, due date/time, and normal task XP. Scheduling updates the linked task's due date and due time to the chosen date and block start; moving a task to another block/date unlinks its previous plan reference.
+- Normal Task completion and completion of a Complex Task's final subtask check whether all tasks assigned to that date's plan are complete. The server awards one 20 XP day-plan bonus using the existing idempotent XP reference and daily cap. The client shows progress, milestones, a task picker, and a link into Complex Task subtasks.
+- Day plans and templates are included in user export and account deletion. Plan routes and task assignment are user-scoped; assignment uses a MongoDB transaction, so the configured MongoDB deployment must support transactions. Browser interaction and live database behavior require runtime verification.
 
 ### Habits
 

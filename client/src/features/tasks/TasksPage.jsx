@@ -8,7 +8,6 @@ import { Button } from '../../Components/Button';
 import { ConfirmModal } from '../../Components/ConfirmModal';
 import {
   CompactEmptyState,
-  CountFooter,
   InlineAddRow,
   NotionTable,
   PropertyCell,
@@ -32,6 +31,13 @@ function formatDateForInput(value) {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return '';
   return date.toISOString().slice(0, 10);
+}
+
+function formatTaskDueDate(value) {
+  const dateKey = formatDateForInput(value);
+  if (!dateKey) return '';
+  const [year, month, day] = dateKey.split('-').map(Number);
+  return new Date(year, month - 1, day).toLocaleDateString();
 }
 
 function CalendarIcon({ className }) {
@@ -217,7 +223,6 @@ export default function TasksPage() {
   const [completionConfirmation, setCompletionConfirmation] = useState(null);
   const [isCreatePanelOpen, setIsCreatePanelOpen] = useState(false);
   const [createTaskType, setCreateTaskType] = useState('');
-  const [quickTaskType, setQuickTaskType] = useState('');
   const [detailInitialMode, setDetailInitialMode] = useState('view');
   const [expandedTaskIds, setExpandedTaskIds] = useState(() => new Set());
   const [toastMessage, setToastMessage] = useState('');
@@ -262,12 +267,14 @@ export default function TasksPage() {
     retry: false,
   });
 
-  const invalidateTasks = () => queryClient.invalidateQueries({ queryKey: ['tasks'] });
+  const invalidateTasks = () => Promise.all([
+    queryClient.invalidateQueries({ queryKey: ['tasks'] }),
+    queryClient.invalidateQueries({ queryKey: ['day-planning', 'plan'] }),
+  ]);
 
   const createMutation = useMutation({
     mutationFn: (data) => tasksApi.create(data),
     onSuccess: () => {
-      setQuickTaskType('');
       invalidateTasks();
     },
   });
@@ -671,7 +678,7 @@ export default function TasksPage() {
                 Priority · {task.priority || 'medium'}
               </span>
               <span className="rounded-full bg-[var(--color-surface-2)] px-2.5 py-1 text-[var(--color-muted)]">
-                Due · {task.dueDate ? new Date(task.dueDate).toLocaleDateString() : 'Not set'}
+                Due · {task.dueDate ? formatTaskDueDate(task.dueDate) : 'Not set'}
               </span>
               <TaskTimeLeft task={task} compact />
             </div>
@@ -695,32 +702,7 @@ export default function TasksPage() {
             {rows}
           </AnimatePresence>
         </tbody>
-        <CountFooter count={tasks.length} columnCount={6} />
       </NotionTable>
-
-      <div className="max-w-md space-y-2">
-        <label className="block text-xs font-medium text-[var(--color-muted)]" htmlFor="quick-task-type">Quick task type</label>
-        <select
-          id="quick-task-type"
-          value={quickTaskType}
-          onChange={(event) => setQuickTaskType(event.target.value)}
-          className="w-full rounded-[var(--radius-control)] border border-[var(--color-line)] bg-[var(--color-surface)] px-3 py-2 text-sm text-[var(--color-text)]"
-        >
-          <option value="">Select a task type</option>
-          <option value="normal">Normal Task</option>
-          <option value="complex">Complex Task</option>
-        </select>
-        <InlineAddRow
-          noun="task"
-          placeholder="Task name"
-          onSubmit={(title) => {
-            if (!quickTaskType) throw new Error('Select a task type before adding a task.');
-            return createMutation.mutateAsync({ title, taskType: quickTaskType });
-          }}
-          formatErrorMessage={(mutationError) => getApiErrorMessage(mutationError, 'Could not add task.')}
-          onError={(mutationError) => showToast(getApiErrorMessage(mutationError, 'Could not add task.'))}
-        />
-      </div>
 
       <TaskDetailPanel
         open={isCreatePanelOpen || Boolean(taskId)}

@@ -29,6 +29,7 @@ import { Quest } from '../../quests/models/quest.model.js';
 import { XpEvent } from '../../gamification/models/xpEvent.model.js';
 import { UserXp } from '../../gamification/models/userXp.model.js';
 import { UserAchievement } from '../../gamification/models/userAchievement.model.js';
+import { DayPlan, DayPlanTemplate } from '../../dayPlanning/models/dayPlan.model.js';
 import { deleteUserPushData } from '../../pushReminders/services/pushReminderService.js';
 import { deleteBodyMetricPhotosForUser } from '../../fitness/services/bodyMetricPhotoService.js';
 import { ApiError } from '../../../utils/ApiError.js';
@@ -65,6 +66,8 @@ const USER_DATA_MODELS = {
   xpEvents: XpEvent,
   xp: UserXp,
   achievements: UserAchievement,
+  dayPlans: DayPlan,
+  dayPlanTemplates: DayPlanTemplate,
 };
 
 // Get user settings
@@ -86,6 +89,7 @@ export const getSettings = async (userId) => {
         { moduleKey: 'journal', enabled: true },
         { moduleKey: 'notes', enabled: true },
         { moduleKey: 'goals', enabled: true },
+        { moduleKey: 'dayPlanning', enabled: true },
       ],
       units: user?.units || 'metric',
       timezone: user?.timezone || 'UTC',

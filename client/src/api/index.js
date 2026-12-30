@@ -35,6 +35,9 @@ export const tasksApi = {
   getAll: (params = {}, config = {}) => apiRequest(api.get('/tasks', { ...config, params })),
   getToday: (params = {}, config = {}) => apiRequest(api.get('/tasks/today', { ...config, params })),
   getOverdue: (config = {}) => apiRequest(api.get('/tasks/overdue', config)),
+  getSchedulable: (search = '', config = {}) => apiRequest(
+    api.get('/tasks/schedulable', { ...config, params: { search } })
+  ),
   getById: (id, config = {}) => apiRequest(api.get(`/tasks/${id}`, config)),
   create: (data) => apiRequest(api.post('/tasks', data)),
   complete: (id) => apiRequest(api.patch(`/tasks/${id}/complete`)),
@@ -47,6 +50,21 @@ export const tasksApi = {
   ),
   deleteSubtask: (taskId, subtaskId) => apiRequest(
     api.delete(`/tasks/${taskId}/subtasks/${subtaskId}`)
+  ),
+};
+
+// ==================== DAY PLANNING ====================
+export const dayPlanningApi = {
+  getTemplates: (config = {}) => apiRequest(api.get('/day-planning/templates', config)),
+  createTemplate: (data) => apiRequest(api.post('/day-planning/templates', data)),
+  updateTemplate: (id, data) => apiRequest(api.put(`/day-planning/templates/${id}`, data)),
+  deleteTemplate: (id) => apiRequest(api.delete(`/day-planning/templates/${id}`)),
+  getPlan: (dateKey, config = {}) => apiRequest(
+    api.get(`/day-planning/plans/${dateKey}`, config)
+  ),
+  createPlan: (data) => apiRequest(api.post('/day-planning/plans', data)),
+  assignTask: (dateKey, blockIndex, taskId) => apiRequest(
+    api.put(`/day-planning/plans/${dateKey}/blocks/${blockIndex}/task`, { taskId })
   ),
 };
 

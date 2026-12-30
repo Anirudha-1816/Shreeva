@@ -54,7 +54,7 @@ function PreferencesModal({ settings, onClose, onModuleToggle, togglePending }) 
             <div className="divide-y divide-[var(--color-line)]">
               {settings.enabledModules?.map((module) => (
                 <label key={module.moduleKey} className="flex min-h-12 cursor-pointer items-center justify-between gap-4 px-4 py-2 hover:bg-[var(--color-hover)]">
-                  <span className="min-w-0 flex-1 break-words text-sm capitalize text-[var(--color-text)]">{module.moduleKey}</span>
+                  <span className="min-w-0 flex-1 break-words text-sm capitalize text-[var(--color-text)]">{module.moduleKey === 'dayPlanning' ? 'Manage Your Day' : module.moduleKey}</span>
                   <input
                     type="checkbox"
                     checked={module.enabled}
@@ -132,6 +132,12 @@ export default function SettingsPage() {
   }
 
   const settings = settingsQuery.data;
+  const settingsForPreferences = {
+    ...settings,
+    enabledModules: settings.enabledModules?.some((module) => module.moduleKey === 'dayPlanning')
+      ? settings.enabledModules
+      : [...(settings.enabledModules || []), { moduleKey: 'dayPlanning', enabled: true }],
+  };
   const moduleBeingChanged = pendingModule?.module;
   const moduleChangeError = toggleModuleMutation.error
     ? getApiErrorMessage(toggleModuleMutation.error, 'Could not update this module.')
@@ -155,7 +161,6 @@ export default function SettingsPage() {
           <div className="min-w-0 flex-1">
             <p className="truncate font-medium text-[var(--color-text)]">{user?.fullName}</p>
             <p className="truncate text-sm text-[var(--color-muted)]">{user?.email}</p>
-            <p className="mt-1 text-xs text-[var(--color-muted)]">JPEG, PNG, or WebP · up to 5 MB</p>
           </div>
           <input
             ref={fileInputRef}
@@ -297,7 +302,7 @@ export default function SettingsPage() {
 
       {preferencesOpen && (
         <PreferencesModal
-          settings={settings}
+          settings={settingsForPreferences}
           onClose={() => setPreferencesOpen(false)}
           onModuleToggle={(module, enabled) => {
             toggleModuleMutation.reset();
