@@ -1,56 +1,125 @@
-import { useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { lazy, Suspense, useEffect, useState } from 'react';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { dayPlanningApi, tasksApi } from '../../api';
 import { getApiErrorMessage } from '../../api/response';
 import { Button } from '../../Components/Button';
 import { ConfirmModal } from '../../Components/ConfirmModal';
 import { QueryLoading } from '../../Components/QueryLoading';
+import { BlockDescriptionPreview } from './BlockDescriptionPreview';
+import { getBlockDescriptionSummary } from './blockDescriptionUtils';
 
-const inputClassName = 'w-full min-w-0 rounded-[var(--radius-control)] border border-[var(--color-line)] bg-[var(--color-surface)] px-3 py-2 text-sm text-[var(--color-text)] outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-accent)]';
-const defaultBlocks = [
+const LazyBlockDescriptionEditor = lazy(() => import('./BlockDescriptionEditor').then((module) => ({
+  default: module.BlockDescriptionEditor,
+})));
+
+const FOCUS = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--color-accent)]';
+const inputClassName = `min-h-11 w-full min-w-0 rounded-[var(--radius-control)] border border-[var(--color-line)] bg-[var(--color-surface)] px-3 text-base text-[var(--color-text)] sm:text-sm ${FOCUS}`;
+const cardClassName = 'rounded-[var(--radius-popover)] border border-[var(--color-line)] bg-[var(--color-surface)]';
+const quietButton = `min-h-11 min-w-11 rounded-[var(--radius-control)] px-3 text-sm font-medium text-[var(--color-text)] hover:bg-[var(--color-hover)] disabled:opacity-40 ${FOCUS}`;
+const TEMP_KEY = 'day-planning:temporary-templates';
+const DEFAULT_BLOCKS = [
   { title: 'Focus time', startTime: '08:00', endTime: '10:00' },
   { title: 'Get things done', startTime: '10:30', endTime: '12:00' },
   { title: 'Personal time', startTime: '14:00', endTime: '16:00' },
 ];
 
-function localDateKey() {
-  const date = new Date();
-  return [
-    date.getFullYear(),
-    String(date.getMonth() + 1).padStart(2, '0'),
-    String(date.getDate()).padStart(2, '0'),
-  ].join('-');
-}
+/* ---------- Helpers ---------- */
 
-function templateDraft(template) {
-  return {
-    name: template?.name || '',
-    blocks: template?.blocks?.map(({ title, startTime, endTime }) => ({
-      title,
-      startTime,
-      endTime,
-    })) || defaultBlocks.map((block) => ({ ...block })),
-  };
-}
-
-function formatTime(value) {
+let sequence = 0;
+const newKey = () => `${Date.now().toString(36)}-${sequence++}`;
+const pad = (value) => String(value).padStart(2, '0');
+const toDateKey = (date = new Date()) => `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+const fromDateKey = (key, offset = 0) => {
+  const [year, month, day] = key.split('-').map(Number);
+  return new Date(year, month - 1, day + offset);
+};
+const formatDate = (key) => new Intl.DateTimeFormat(undefined, { weekday: 'short', day: 'numeric', month: 'short' }).format(fromDateKey(key));
+const formatTime = (value) => {
   const [hours, minutes] = value.split(':').map(Number);
-  return new Intl.DateTimeFormat(undefined, {
-    hour: 'numeric',
-    minute: '2-digit',
-  }).format(new Date(2000, 0, 1, hours, minutes));
+  return new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' }).format(new Date(2000, 0, 1, hours, minutes));
+};
+const addHour = (time) => {
+  const [hours, minutes] = time.split(':').map(Number);
+  const total = Math.min(hours * 60 + minutes + 60, 1439);
+  return `${pad(Math.floor(total / 60))}:${pad(total % 60)}`;
+};
+const isEmptyDoc = (doc) => !doc?.content?.some((node) => node.type !== 'paragraph' || node.content?.length);
+
+const draftFrom = (template, fallbackName = '') => ({
+  name: template?.name || fallbackName,
+  blocks: (template?.blocks || DEFAULT_BLOCKS).map(({ title, startTime, endTime, description }) => ({
+    key: newKey(), title, startTime, endTime, description,
+  })),
+});
+
+const blockError = (blocks, block) => {
+  if (!block.startTime || !block.endTime) return '';
+  if (block.endTime <= block.startTime) return 'End time must be after start time.';
+  const clash = blocks.find((other) => other !== block
+    && block.startTime < other.endTime && other.startTime < block.endTime);
+  return clash ? `Overlaps with ${clash.title || 'another block'}.` : '';
+};
+
+const removeStored = (key) => {
+  try { window.localStorage.removeItem(key); } catch { /* storage is blocked */ }
+};
+const readTempIds = () => {
+  try { return JSON.parse(window.localStorage.getItem(TEMP_KEY)) || []; } catch { return []; }
+};
+const writeTempIds = (ids) => {
+  try { window.localStorage.setItem(TEMP_KEY, JSON.stringify(ids)); } catch { /* storage is blocked */ }
+};
+
+async function removeTemporaryTemplate(id) {
+  await dayPlanningApi.deleteTemplate(id);
+  writeTempIds(readTempIds().filter((item) => item !== id));
+}
+
+// The API can only build a plan from a template, so a one-day plan borrows one and removes it.
+async function createOneDayPlan({ data, dateKey, timeZone }) {
+  const template = await dayPlanningApi.createTemplate(data);
+  writeTempIds([...readTempIds(), template._id]);
+  try {
+    await dayPlanningApi.createPlan({ dateKey, timeZone, templateId: template._id });
+  } finally {
+    await removeTemporaryTemplate(template._id).catch(() => {}); // retried on the next visit
+  }
+}
+
+function useDebounced(value, delay = 300) {
+  const [debounced, setDebounced] = useState(value);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebounced(value), delay);
+    return () => window.clearTimeout(timer);
+  }, [value, delay]);
+  return debounced;
+}
+
+function NotesButton({ description, onClick }) {
+  const { firstLine, total } = getBlockDescriptionSummary(description);
+  return (
+    <button type="button" onClick={onClick} className={`flex min-h-11 w-full min-w-0 items-center rounded-[var(--radius-control)] bg-[var(--color-hover)] px-3 text-left text-sm text-[var(--color-muted)] ${FOCUS}`}>
+      {firstLine || total ? (
+        <span className="block w-full min-w-0 [&>*]:mt-0">
+          <span className="sr-only">Edit notes: </span>
+          <BlockDescriptionPreview description={description} />
+        </span>
+      ) : (description ? 'Edit notes' : '+ Add notes or checklist')}
+    </button>
+  );
 }
 
 export default function ManageYourDayPage() {
   const queryClient = useQueryClient();
-  const [dateKey, setDateKey] = useState(localDateKey);
+  const [dateKey, setDateKey] = useState(() => toDateKey());
+  const [form, setForm] = useState(null); // { mode: 'template' | 'day', id, name, blocks, initial }
+  const [openPicker, setOpenPicker] = useState(null);
   const [taskSearch, setTaskSearch] = useState('');
-  const [templateDraftValue, setTemplateDraftValue] = useState(() => templateDraft());
-  const [editingTemplate, setEditingTemplate] = useState(null);
-  const [isTemplateFormOpen, setIsTemplateFormOpen] = useState(false);
   const [templateToDelete, setTemplateToDelete] = useState(null);
-  const [openTaskPicker, setOpenTaskPicker] = useState(null);
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
+  const [activeDescription, setActiveDescription] = useState(null);
+  const search = useDebounced(taskSearch.trim());
 
   const templatesQuery = useQuery({
     queryKey: ['day-planning', 'templates'],
@@ -59,399 +128,387 @@ export default function ManageYourDayPage() {
   const planQuery = useQuery({
     queryKey: ['day-planning', 'plan', dateKey],
     queryFn: ({ signal }) => dayPlanningApi.getPlan(dateKey, { signal }),
-    enabled: Boolean(dateKey),
   });
   const tasksQuery = useQuery({
-    queryKey: ['day-planning', 'schedulable-tasks', taskSearch],
-    queryFn: ({ signal }) => tasksApi.getSchedulable(taskSearch, { signal }),
+    queryKey: ['day-planning', 'schedulable-tasks', search],
+    queryFn: ({ signal }) => tasksApi.getSchedulable(search, { signal }),
     enabled: Boolean(planQuery.data),
+    placeholderData: keepPreviousData,
   });
 
-  const invalidateDayPlanning = async () => {
-    await Promise.all([
-      queryClient.invalidateQueries({ queryKey: ['day-planning', 'plan'] }),
-      queryClient.invalidateQueries({ queryKey: ['day-planning', 'templates'] }),
-      queryClient.invalidateQueries({ queryKey: ['tasks'] }),
-    ]);
-  };
+  const refresh = () => Promise.all([
+    queryClient.invalidateQueries({ queryKey: ['day-planning'] }),
+    queryClient.invalidateQueries({ queryKey: ['tasks'] }),
+  ]);
+  const timeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
 
-  const createPlanMutation = useMutation({
-    mutationFn: (templateId) => dayPlanningApi.createPlan({
-      dateKey,
-      timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
-      templateId,
-    }),
-    onSuccess: invalidateDayPlanning,
+  const applyMutation = useMutation({
+    mutationFn: (templateId) => dayPlanningApi.createPlan({ dateKey, timeZone: timeZone(), templateId }),
+    onSuccess: refresh,
   });
-  const assignTaskMutation = useMutation({
+  const assignMutation = useMutation({
     mutationFn: ({ blockIndex, taskId }) => dayPlanningApi.assignTask(dateKey, blockIndex, taskId),
-    onSuccess: invalidateDayPlanning,
+    onSuccess: refresh,
   });
-  const createTemplateMutation = useMutation({
-    mutationFn: dayPlanningApi.createTemplate,
+  const completeMutation = useMutation({ mutationFn: tasksApi.complete, onSuccess: refresh });
+  const saveMutation = useMutation({
+    mutationFn: ({ mode, id, data }) => {
+      if (mode === 'day') return createOneDayPlan({ data, dateKey, timeZone: timeZone() });
+      return id ? dayPlanningApi.updateTemplate(id, data) : dayPlanningApi.createTemplate(data);
+    },
     onSuccess: async () => {
-      await invalidateDayPlanning();
-      setIsTemplateFormOpen(false);
-      setEditingTemplate(null);
+      await refresh();
+      setForm(null);
     },
   });
-  const updateTemplateMutation = useMutation({
-    mutationFn: ({ id, data }) => dayPlanningApi.updateTemplate(id, data),
-    onSuccess: async () => {
-      await invalidateDayPlanning();
-      setIsTemplateFormOpen(false);
-      setEditingTemplate(null);
-    },
-  });
-  const deleteTemplateMutation = useMutation({
+  const deleteMutation = useMutation({
     mutationFn: dayPlanningApi.deleteTemplate,
     onSuccess: async () => {
       setTemplateToDelete(null);
-      await invalidateDayPlanning();
+      await refresh();
     },
   });
-  const completeTaskMutation = useMutation({
-    mutationFn: tasksApi.complete,
-    onSuccess: invalidateDayPlanning,
-  });
 
-  const templates = templatesQuery.data || [];
+  // Finish removing any temporary template left behind by a lost connection.
+  useEffect(() => {
+    readTempIds().forEach((id) => void removeTemporaryTemplate(id).catch(() => {}));
+  }, []);
+
+  const dirty = Boolean(form) && JSON.stringify({ name: form.name, blocks: form.blocks }) !== form.initial;
+  useEffect(() => {
+    if (!dirty) return undefined;
+    const warn = (event) => { event.preventDefault(); event.returnValue = ''; };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [dirty]);
+
+  const tempIds = readTempIds();
+  const templates = (templatesQuery.data || []).filter((template) => !tempIds.includes(template._id));
   const plan = planQuery.data;
   const openTasks = tasksQuery.data || [];
-  const templateMutationError = createTemplateMutation.error || updateTemplateMutation.error;
-  const schedulingError = createPlanMutation.error || assignTaskMutation.error || completeTaskMutation.error;
+  const actionError = applyMutation.error || assignMutation.error || completeMutation.error;
 
-  const startCreateTemplate = () => {
-    setEditingTemplate(null);
-    setTemplateDraftValue(templateDraft());
-    setIsTemplateFormOpen(true);
+  const changeDate = (next) => {
+    setDateKey(next || toDateKey());
+    setOpenPicker(null);
+    applyMutation.reset();
+    assignMutation.reset();
+    completeMutation.reset();
   };
-  const startEditTemplate = (template) => {
-    setEditingTemplate(template);
-    setTemplateDraftValue(templateDraft(template));
-    setIsTemplateFormOpen(true);
+  const openForm = (mode, template) => {
+    saveMutation.reset();
+    const draft = draftFrom(template, mode === 'day' ? `${formatDate(dateKey)} plan` : '');
+    setForm({ mode, id: template?._id, ...draft, initial: JSON.stringify(draft) });
+    window.scrollTo(0, 0);
   };
-  const updateBlock = (index, field, value) => {
-    setTemplateDraftValue((current) => ({
-      ...current,
-      blocks: current.blocks.map((block, blockIndex) => (
-        blockIndex === index ? { ...block, [field]: value } : block
-      )),
-    }));
-  };
-  const saveTemplate = (event) => {
+  const closeForm = () => (dirty ? setConfirmDiscard(true) : setForm(null));
+  const updateBlock = (key, changes) => setForm((current) => current && ({
+    ...current,
+    blocks: current.blocks.map((block) => (block.key === key ? { ...block, ...changes } : block)),
+  }));
+  const errors = form ? form.blocks.map((block) => blockError(form.blocks, block)) : [];
+  const submit = (event) => {
     event.preventDefault();
-    const data = {
-      name: templateDraftValue.name.trim(),
-      blocks: templateDraftValue.blocks,
-    };
-    if (editingTemplate) {
-      updateTemplateMutation.mutate({ id: editingTemplate._id, data });
-    } else {
-      createTemplateMutation.mutate(data);
-    }
+    if (errors.some(Boolean)) return;
+    saveMutation.mutate({
+      mode: form.mode,
+      id: form.id,
+      data: {
+        name: form.name.trim(),
+        blocks: form.blocks.map(({ title, startTime, endTime, description }) => ({
+          title, startTime, endTime, ...(description ? { description } : {}),
+        })),
+      },
+    });
   };
 
-  if (templatesQuery.isPending || planQuery.isPending) {
-    return (
-      <QueryLoading
-        label="Loading your day plan"
-        onRetry={() => {
-          void templatesQuery.refetch();
-          void planQuery.refetch();
-        }}
-      />
-    );
-  }
+  /* ---------- Description editor (shared by both views) ---------- */
 
-  if (templatesQuery.error || planQuery.error) {
-    const error = templatesQuery.error || planQuery.error;
+  // Form notes live in the form until Save, so their temporary drafts are cleared on open and close.
+  const openFormNotes = (key) => {
+    removeStored(`day-form:block:${key}`);
+    setActiveDescription({ type: 'form', key });
+  };
+  const closeNotes = () => {
+    if (activeDescription.type === 'form') removeStored(`day-form:block:${activeDescription.key}`);
+    setActiveDescription(null);
+  };
+  const isPlanNotes = activeDescription?.type === 'plan';
+  const notesBlock = isPlanNotes
+    ? plan?.blocks[activeDescription.index]
+    : form?.blocks.find((block) => block.key === activeDescription?.key);
+  const notesEditor = activeDescription && notesBlock && (
+    <Suspense fallback={<div role="status" className="fixed inset-0 z-[140] grid place-items-center bg-black/60 text-sm text-white">Loading editor…</div>}>
+      <LazyBlockDescriptionEditor
+        title={notesBlock.title || 'Block notes'}
+        initialDescription={notesBlock.description}
+        storageKey={isPlanNotes
+          ? `day-plan:${dateKey}:block:${activeDescription.index}`
+          : `day-form:block:${activeDescription.key}`}
+        onAutosave={isPlanNotes
+          ? async (description) => {
+            const updated = await dayPlanningApi.updatePlanBlockDescription(dateKey, activeDescription.index, description);
+            queryClient.setQueryData(['day-planning', 'plan', dateKey], updated);
+          }
+          : undefined}
+        onContentChange={isPlanNotes
+          ? undefined
+          : (description) => updateBlock(activeDescription.key, { description: isEmptyDoc(description) ? undefined : description })}
+        onClose={closeNotes}
+      />
+    </Suspense>
+  );
+
+  if (templatesQuery.isPending) {
+    return <QueryLoading label="Loading your day plan" onRetry={() => void templatesQuery.refetch()} />;
+  }
+  if (templatesQuery.error) {
     return (
       <div role="alert" className="py-8 text-center text-sm text-[var(--color-danger)]">
-        {getApiErrorMessage(error, 'Could not load your day plan.')}
-        <button type="button" className="ml-2 underline" onClick={() => {
-          templatesQuery.refetch();
-          planQuery.refetch();
-        }}>Retry</button>
+        {getApiErrorMessage(templatesQuery.error, 'Could not load your templates.')}
+        <button type="button" className={`${quietButton} underline`} onClick={() => templatesQuery.refetch()}>Retry</button>
       </div>
     );
   }
 
-  return (
-    <div className="mx-auto w-full max-w-5xl space-y-5 pb-8">
-      <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[var(--color-accent)]">Make today count</p>
-          <h1 className="mt-1 text-2xl font-semibold text-[var(--color-text)]">Manage Your Day</h1>
-          <p className="mt-1 max-w-xl text-sm text-[var(--color-muted)]">Build a day that fits your energy. Your tasks stay connected to the Tasks module.</p>
-        </div>
-        <div className="flex flex-wrap items-end gap-2">
-          <label className="min-w-[155px] flex-1 text-xs text-[var(--color-muted)]">
-            Choose a day
-            <input
-              aria-label="Choose a day"
-              type="date"
-              className={`${inputClassName} mt-1`}
-              value={dateKey}
-              onChange={(event) => setDateKey(event.target.value || localDateKey())}
-            />
+  /* ---------- Create / edit view ---------- */
+
+  if (form) {
+    const isDay = form.mode === 'day';
+    const saveLabel = isDay ? 'Save for this day' : form.id ? 'Save changes' : 'Save template';
+    return (
+      <>
+        <form onSubmit={submit} className="mx-auto w-full max-w-2xl space-y-4 pb-6">
+          <header className="flex items-start gap-1">
+            <button type="button" aria-label="Back" className={`${quietButton} text-xl`} onClick={closeForm}>←</button>
+            <div className="min-w-0">
+              <h1 className="text-xl font-semibold text-[var(--color-text)]">
+                {isDay ? `Plan ${formatDate(dateKey)}` : form.id ? 'Edit template' : 'New template'}
+              </h1>
+              <p className="text-sm text-[var(--color-muted)]">
+                {isDay
+                  ? 'Appears on this date only. A saved day plan cannot be changed yet, so check the times.'
+                  : 'Reusable on any day. Notes are saved when you save the template.'}
+              </p>
+            </div>
+          </header>
+
+          <label className="block text-xs text-[var(--color-muted)]">
+            {isDay ? 'Plan name' : 'Template name'}
+            <input required pattern=".*\S.*" maxLength={60} className={`${inputClassName} mt-1`} placeholder="On day, Off day, Exam day" value={form.name} onChange={(event) => setForm((current) => ({ ...current, name: event.target.value }))} />
           </label>
-          <Button type="button" variant="secondary" size="sm" onClick={() => setDateKey(localDateKey())}>
-            Plan current day
-          </Button>
+
+          <ol className="space-y-3">
+            {form.blocks.map((block, index) => (
+              <li key={block.key} className={`${cardClassName} space-y-2 p-3`}>
+                <div className="flex items-center gap-1">
+                  <input required maxLength={80} className={`${inputClassName} font-medium`} aria-label={`Block ${index + 1} name`} placeholder="Block name" value={block.title} onChange={(event) => updateBlock(block.key, { title: event.target.value })} />
+                  <button type="button" aria-label={`Remove block ${index + 1}`} className={quietButton} disabled={form.blocks.length === 1} onClick={() => setForm((current) => ({ ...current, blocks: current.blocks.filter((item) => item.key !== block.key) }))}>✕</button>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  {[['startTime', 'Starts'], ['endTime', 'Ends']].map(([field, label]) => (
+                    <label key={field} className="min-w-0 text-xs text-[var(--color-muted)]">
+                      {label}
+                      <input required type="time" aria-label={`Block ${index + 1} ${label.toLowerCase()}`} className={`${inputClassName} mt-1`} value={block[field]} onChange={(event) => updateBlock(block.key, { [field]: event.target.value })} />
+                    </label>
+                  ))}
+                </div>
+                {errors[index] && <p role="alert" className="text-xs text-[var(--color-danger)]">{errors[index]}</p>}
+                <NotesButton description={block.description} onClick={() => openFormNotes(block.key)} />
+              </li>
+            ))}
+          </ol>
+
+          <button
+            type="button"
+            className={`${quietButton} w-full border border-dashed border-[var(--color-line)]`}
+            disabled={form.blocks.length >= 24}
+            onClick={() => setForm((current) => {
+              const start = current.blocks.map((block) => block.endTime).sort().at(-1) || '09:00';
+              return { ...current, blocks: [...current.blocks, { key: newKey(), title: '', startTime: start, endTime: addHour(start) }] };
+            })}
+          >+ Add time block</button>
+
+          {saveMutation.error && <p role="alert" className="text-sm text-[var(--color-danger)]">{getApiErrorMessage(saveMutation.error, 'Could not save.')}</p>}
+
+          <div className={`${cardClassName} sticky bottom-0 flex justify-end gap-2 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]`}>
+            <Button type="button" variant="secondary" size="sm" disabled={saveMutation.isPending} onClick={closeForm}>Cancel</Button>
+            <Button type="submit" size="sm" pending={saveMutation.isPending} pendingText="Saving…" disabled={saveMutation.isPending || errors.some(Boolean)}>{saveLabel}</Button>
+          </div>
+        </form>
+        <ConfirmModal
+          isOpen={confirmDiscard}
+          title="Discard changes?"
+          message="Your unsaved changes will be lost."
+          confirmText="Discard"
+          onCancel={() => setConfirmDiscard(false)}
+          onConfirm={() => { setConfirmDiscard(false); setForm(null); }}
+        />
+        {notesEditor}
+      </>
+    );
+  }
+
+  /* ---------- Day view ---------- */
+
+  const assigned = plan?.blocks.filter((block) => block.taskId) || [];
+  const done = assigned.filter((block) => block.taskId.status === 'done').length;
+
+  return (
+    <div className="mx-auto w-full max-w-3xl space-y-4 pb-8">
+      <header className="space-y-3">
+        <h1 className="text-2xl font-semibold text-[var(--color-text)]">Manage Your Day</h1>
+        <div className="flex items-center gap-1">
+          <button type="button" aria-label="Previous day" className={`${quietButton} text-xl`} onClick={() => changeDate(toDateKey(fromDateKey(dateKey, -1)))}>‹</button>
+          <input type="date" aria-label="Choose a day" className={`${inputClassName} flex-1`} value={dateKey} onChange={(event) => changeDate(event.target.value)} />
+          <button type="button" aria-label="Next day" className={`${quietButton} text-xl`} onClick={() => changeDate(toDateKey(fromDateKey(dateKey, 1)))}>›</button>
+          <button type="button" className={quietButton} disabled={dateKey === toDateKey()} onClick={() => changeDate(toDateKey())}>Today</button>
         </div>
       </header>
 
-      {schedulingError && (
+      {actionError && (
         <p role="alert" className="rounded-[var(--radius-control)] bg-[var(--color-danger)]/10 p-3 text-sm text-[var(--color-danger)]">
-          {getApiErrorMessage(schedulingError, 'Could not update your day plan.')}
+          {getApiErrorMessage(actionError, 'Could not update your day plan.')}
         </p>
       )}
 
-      <section className="rounded-[var(--radius-popover)] border border-[var(--color-line)] bg-[var(--color-surface)] p-4 sm:p-5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2 className="text-sm font-semibold text-[var(--color-text)]">Your day templates</h2>
-            <p className="mt-1 text-xs text-[var(--color-muted)]">Save an On day, Off day, or any rhythm you want to reuse.</p>
-          </div>
-          <Button type="button" size="sm" onClick={startCreateTemplate}>Create template</Button>
+      {planQuery.isPending ? (
+        <p role="status" className={`${cardClassName} p-6 text-center text-sm text-[var(--color-muted)]`}>Loading {formatDate(dateKey)}…</p>
+      ) : planQuery.error ? (
+        <div role="alert" className={`${cardClassName} p-4 text-sm text-[var(--color-danger)]`}>
+          {getApiErrorMessage(planQuery.error, 'Could not load this day.')}
+          <button type="button" className={`${quietButton} underline`} onClick={() => planQuery.refetch()}>Retry</button>
         </div>
-
-        {templates.length > 0 && (
-          <div className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-            {templates.map((template) => (
-              <article key={template._id} className="min-w-0 rounded-[var(--radius-control)] border border-[var(--color-line)] p-3">
-                <h3 className="truncate text-sm font-medium text-[var(--color-text)]">{template.name}</h3>
-                <p className="mt-1 text-xs text-[var(--color-muted)]">{template.blocks.length} time blocks</p>
-                <div className="mt-3 flex flex-wrap gap-2">
-                  {!plan && (
-                    <Button
-                      type="button"
-                      size="sm"
-                      pending={createPlanMutation.isPending}
-                      pendingText="Applying…"
-                      disabled={createPlanMutation.isPending}
-                      onClick={() => createPlanMutation.mutate(template._id)}
-                    >
-                      Use for this day
-                    </Button>
-                  )}
-                  <Button type="button" variant="ghost" size="sm" onClick={() => startEditTemplate(template)}>Edit</Button>
-                  <Button type="button" variant="ghost" size="sm" onClick={() => setTemplateToDelete(template)}>Delete</Button>
-                </div>
-              </article>
-            ))}
+      ) : plan ? (
+        <section aria-label="Day plan" className="space-y-3">
+          <div className={`${cardClassName} p-4`}>
+            <div className="flex items-baseline justify-between gap-3">
+              <h2 className="min-w-0 truncate text-base font-semibold text-[var(--color-text)]">{plan.name || 'Your plan'}</h2>
+              <p className="shrink-0 text-sm tabular-nums text-[var(--color-muted)]">{assigned.length ? `${done} of ${assigned.length} done` : 'No tasks yet'}</p>
+            </div>
+            <div aria-hidden="true" className="mt-3 h-1.5 overflow-hidden rounded-full bg-[var(--color-line)]">
+              <div className="h-full rounded-full bg-[var(--color-accent)]" style={{ width: `${assigned.length ? (done / assigned.length) * 100 : 0}%` }} />
+            </div>
+            <p className="mt-2 text-xs text-[var(--color-muted)]">
+              {assigned.length && done === assigned.length ? 'All assigned tasks are done.' : 'Finish every assigned task to earn 20 XP.'}
+            </p>
           </div>
-        )}
 
-        {isTemplateFormOpen && (
-          <form onSubmit={saveTemplate} className="mt-4 space-y-3 rounded-[var(--radius-control)] border border-[var(--color-line)] p-3 sm:p-4">
-            <div className="flex flex-col gap-3 sm:flex-row">
-              <label className="flex-1 text-xs text-[var(--color-muted)]">
-                Template name
-                <input
-                  required
-                  maxLength={60}
-                  className={`${inputClassName} mt-1`}
-                  value={templateDraftValue.name}
-                  onChange={(event) => setTemplateDraftValue((current) => ({ ...current, name: event.target.value }))}
-                  placeholder="On day, Off day..."
-                />
-              </label>
-            </div>
-            <div className="space-y-2">
-              {templateDraftValue.blocks.map((block, index) => (
-                <div key={index} className="grid grid-cols-2 gap-2 sm:grid-cols-[minmax(0,1fr)_140px_140px_auto]">
-                  <input
-                    required
-                    maxLength={80}
-                    className={`${inputClassName} col-span-2 sm:col-span-1`}
-                    aria-label={`Block ${index + 1} name`}
-                    value={block.title}
-                    onChange={(event) => updateBlock(index, 'title', event.target.value)}
-                    placeholder="Block name"
-                  />
-                  <input required type="time" aria-label={`Block ${index + 1} start time`} className={inputClassName} value={block.startTime} onChange={(event) => updateBlock(index, 'startTime', event.target.value)} />
-                  <input required type="time" aria-label={`Block ${index + 1} end time`} className={inputClassName} value={block.endTime} onChange={(event) => updateBlock(index, 'endTime', event.target.value)} />
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    disabled={templateDraftValue.blocks.length === 1}
-                    onClick={() => setTemplateDraftValue((current) => ({
-                      ...current,
-                      blocks: current.blocks.filter((_, blockIndex) => blockIndex !== index),
-                    }))}
-                    aria-label={`Remove block ${index + 1}`}
-                  >Remove</Button>
-                </div>
-              ))}
-            </div>
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              disabled={templateDraftValue.blocks.length >= 24}
-              onClick={() => setTemplateDraftValue((current) => ({
-                ...current,
-                blocks: [...current.blocks, { title: '', startTime: '16:30', endTime: '17:30' }],
-              }))}
-            >Add time block</Button>
-            {templateMutationError && <p role="alert" className="text-sm text-[var(--color-danger)]">{getApiErrorMessage(templateMutationError, 'Could not save this template.')}</p>}
-            <div className="flex justify-end gap-2">
-              <Button type="button" variant="secondary" size="sm" onClick={() => setIsTemplateFormOpen(false)}>Cancel</Button>
-              <Button
-                type="submit"
-                size="sm"
-                pending={createTemplateMutation.isPending || updateTemplateMutation.isPending}
-                pendingText="Saving…"
-                disabled={createTemplateMutation.isPending || updateTemplateMutation.isPending}
-              >
-                {editingTemplate ? 'Save changes' : 'Save template'}
-              </Button>
-            </div>
-          </form>
-        )}
-      </section>
-
-      {plan ? (
-        <section className="space-y-4">
-          <div className="rounded-[var(--radius-popover)] border border-[var(--color-line)] bg-[var(--color-surface)] p-4 sm:flex sm:items-start sm:justify-between sm:gap-6">
-            <div>
-              <h2 className="text-base font-semibold text-[var(--color-text)]">Time-block quests</h2>
-              <p className="mt-1 text-xs text-[var(--color-muted)]">Assign open Tasks to a block. Completing a task here also updates Tasks.</p>
-            </div>
-            <label className="mt-3 block w-full text-xs text-[var(--color-muted)] sm:mt-0 sm:max-w-xs">
-              Find a task
-              <input className={`${inputClassName} mt-1`} value={taskSearch} onChange={(event) => setTaskSearch(event.target.value)} placeholder="Search open tasks" />
-            </label>
-          </div>
-          {tasksQuery.error && <p role="alert" className="text-sm text-[var(--color-danger)]">{getApiErrorMessage(tasksQuery.error, 'Could not load open tasks.')}</p>}
-
-          <ol className="relative space-y-3 before:absolute before:bottom-4 before:left-[19px] before:top-4 before:w-px before:bg-[var(--color-line)]">
+          <ol className="space-y-2">
             {plan.blocks.map((block, index) => {
               const task = block.taskId;
-              const taskIsDone = task?.status === 'done';
-              const blockTaskId = task?._id || '';
+              const taskDone = task?.status === 'done';
               return (
-                <li key={`${block.startTime}-${index}`} className="relative pl-11">
-                  <span className={`absolute left-3 top-4 h-3.5 w-3.5 rounded-full border-2 ${taskIsDone ? 'border-[var(--color-success)] bg-[var(--color-success)]' : 'border-[var(--color-accent)] bg-[var(--color-surface)]'}`} />
-                  <article className="rounded-[var(--radius-popover)] border border-[var(--color-line)] bg-[var(--color-surface)] p-3 sm:p-4">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <p className="text-xs font-semibold text-[var(--color-accent)]">{formatTime(block.startTime)} – {formatTime(block.endTime)}</p>
-                      <span className="text-xs text-[var(--color-muted)]">{block.title}</span>
+                <li key={`${block.startTime}-${index}`} className={`${cardClassName} space-y-2 p-3 sm:p-4`}>
+                  <div className="flex items-baseline justify-between gap-3">
+                    <h3 className="min-w-0 break-words text-sm font-semibold text-[var(--color-text)]">{block.title}</h3>
+                    <p className="shrink-0 text-xs tabular-nums text-[var(--color-muted)]">{formatTime(block.startTime)} – {formatTime(block.endTime)}</p>
+                  </div>
+                  <NotesButton description={block.description} onClick={() => setActiveDescription({ type: 'plan', index })} />
+
+                  {task ? (
+                    <div className="border-t border-[var(--color-line)] pt-2">
+                      <p className={`break-words text-sm ${taskDone ? 'text-[var(--color-muted)] line-through' : 'text-[var(--color-text)]'}`}>{task.title}</p>
+                      <p className="text-xs text-[var(--color-muted)]">{task.priority || 'Normal'} priority{taskDone ? ', completed' : ''}</p>
+                      <div className="mt-2 flex flex-wrap items-center gap-2">
+                        {!taskDone && (task.taskType === 'complex' ? (
+                          <Link className={`${quietButton} inline-flex items-center border border-[var(--color-line)] no-underline`} to={`/app/tasks/${task._id}`}>Open subtasks</Link>
+                        ) : (
+                          <Button type="button" size="sm" pending={completeMutation.isPending && completeMutation.variables === task._id} pendingText="Completing…" disabled={completeMutation.isPending} onClick={() => completeMutation.mutate(task._id)}>Complete task</Button>
+                        ))}
+                        <button type="button" className={quietButton} disabled={assignMutation.isPending} onClick={() => assignMutation.mutate({ blockIndex: index, taskId: null })}>Unassign</button>
+                      </div>
                     </div>
-                    {task ? (
-                      <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                        <div className="min-w-0">
-                          <h3 className={`break-words text-sm font-medium ${taskIsDone ? 'text-[var(--color-muted)] line-through' : 'text-[var(--color-text)]'}`}>{task.title}</h3>
-                          <p className="mt-1 text-xs text-[var(--color-muted)]">{task.priority || 'Normal'} priority · {taskIsDone ? 'Completed' : 'Open'}</p>
-                        </div>
-                        <div className="flex shrink-0 flex-wrap gap-2">
-                          {!taskIsDone && task.taskType === 'complex' ? (
-                            <Link className="inline-flex items-center rounded-[var(--radius-control)] border border-[var(--color-line)] px-3 py-1.5 text-xs text-[var(--color-text)] no-underline hover:bg-[var(--color-surface-2)]" to={`/app/tasks/${blockTaskId}`}>Open subtasks</Link>
-                          ) : !taskIsDone && (
-                            <Button
+                  ) : openPicker === index ? (
+                    <div className="space-y-2 border-t border-[var(--color-line)] pt-2">
+                      <div className="flex gap-1">
+                        <input className={inputClassName} aria-label="Search open tasks" placeholder="Search open tasks" value={taskSearch} onChange={(event) => setTaskSearch(event.target.value)} />
+                        <button type="button" className={quietButton} onClick={() => setOpenPicker(null)}>Cancel</button>
+                      </div>
+                      <p className="text-xs text-[var(--color-muted)]">
+                        Adding a task changes its due date to {formatDate(dateKey)}, {formatTime(block.startTime)}. A task from another block moves here.
+                      </p>
+                      <ul className="max-h-56 overflow-y-auto overscroll-contain">
+                        {openTasks.map((option) => (
+                          <li key={option._id}>
+                            <button
                               type="button"
-                              size="sm"
-                              pending={completeTaskMutation.isPending && completeTaskMutation.variables === blockTaskId}
-                              pendingText="Completing…"
-                              disabled={completeTaskMutation.isPending}
-                              onClick={() => completeTaskMutation.mutate(blockTaskId)}
-                            >
-                              Complete task
-                            </Button>
-                          )}
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="sm"
-                            pending={assignTaskMutation.isPending && assignTaskMutation.variables?.blockIndex === index && !assignTaskMutation.variables?.taskId}
-                            pendingText="Removing…"
-                            disabled={assignTaskMutation.isPending}
-                            onClick={() => assignTaskMutation.mutate({ blockIndex: index, taskId: null })}
-                          >
-                            Unassign
-                          </Button>
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="mt-3 text-xs text-[var(--color-muted)]">
-                        <p id={`task-picker-label-${index}`}>Add a task to this block</p>
-                        <div className="mt-1">
-                          <button
-                            type="button"
-                            aria-expanded={openTaskPicker === index}
-                            aria-controls={`task-picker-options-${index}`}
-                            aria-labelledby={`task-picker-label-${index}`}
-                            className={`${inputClassName} flex min-h-10 items-center justify-between gap-2 text-left`}
-                            disabled={assignTaskMutation.isPending || tasksQuery.isPending}
-                            aria-busy={assignTaskMutation.isPending}
-                            onClick={() => setOpenTaskPicker((current) => current === index ? null : index)}
-                          >
-                            <span className="min-w-0 flex-1 truncate">
-                              {assignTaskMutation.isPending ? 'Saving task…' : tasksQuery.isPending ? 'Loading open tasks…' : 'Choose an open task'}
-                            </span>
-                            <span aria-hidden="true" className="shrink-0 text-[var(--color-muted)]">⌄</span>
-                          </button>
-                          {openTaskPicker === index && (
-                            <div
-                              id={`task-picker-options-${index}`}
-                              className="mt-1 max-h-56 overflow-y-auto overscroll-contain rounded-[var(--radius-control)] border border-[var(--color-line)] bg-[var(--color-surface)] p-1"
-                            >
-                              {openTasks.length ? (
-                              openTasks.map((option) => (
-                                <button
-                                  key={option._id}
-                                  type="button"
-                                  disabled={assignTaskMutation.isPending}
-                                  pending={assignTaskMutation.isPending && assignTaskMutation.variables?.blockIndex === index && assignTaskMutation.variables?.taskId === option._id}
-                                  pendingText="Assigning…"
-                                  className="min-h-11 w-full rounded-[var(--radius-control)] px-3 py-2 text-left text-sm text-[var(--color-text)] hover:bg-[var(--color-hover)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--color-accent)] disabled:opacity-50"
-                                  onClick={() => {
-                                    setOpenTaskPicker(null);
-                                    assignTaskMutation.mutate({ blockIndex: index, taskId: option._id });
-                                  }}
-                                >
-                                  <span className="block break-words">{option.title}</span>
-                                </button>
-                              ))
-                            ) : (
-                                <p className="px-3 py-2 text-xs text-[var(--color-muted)]">No matching open tasks</p>
-                              )}
-                            </div>
-                          )}
-                        </div>
-                      </div>
-                    )}
-                  </article>
+                              className={`${quietButton} w-full break-words py-2 text-left`}
+                              disabled={assignMutation.isPending}
+                              onClick={() => { setOpenPicker(null); assignMutation.mutate({ blockIndex: index, taskId: option._id }); }}
+                            >{option.title}</button>
+                          </li>
+                        ))}
+                      </ul>
+                      {tasksQuery.error ? (
+                        <p role="alert" className="text-xs text-[var(--color-danger)]">{getApiErrorMessage(tasksQuery.error, 'Could not load open tasks.')}</p>
+                      ) : !openTasks.length && (
+                        <p className="text-xs text-[var(--color-muted)]">
+                          {tasksQuery.isPending ? 'Loading tasks…' : <>No matching open tasks. <Link className="text-[var(--color-accent)] underline" to="/app/tasks">Create one in Tasks</Link></>}
+                        </p>
+                      )}
+                    </div>
+                  ) : (
+                    <button type="button" className={`${quietButton} !text-[var(--color-accent)]`} disabled={assignMutation.isPending} onClick={() => { setTaskSearch(''); setOpenPicker(index); }}>
+                      {assignMutation.isPending && assignMutation.variables?.blockIndex === index ? 'Saving…' : '+ Add task'}
+                    </button>
+                  )}
                 </li>
               );
             })}
           </ol>
-          {openTasks.length === 0 && !tasksQuery.isPending && (
-            <p className="text-center text-sm text-[var(--color-muted)]">No open tasks found. Create one in <Link className="text-[var(--color-accent)] underline" to="/app/tasks">Tasks</Link>, then come back to schedule it.</p>
-          )}
         </section>
       ) : (
-        <section className="rounded-[var(--radius-popover)] border border-dashed border-[var(--color-line)] px-4 py-8 text-center sm:px-8">
-          <div className="mx-auto grid h-10 w-10 place-items-center rounded-full bg-[var(--color-accent)]/15 text-xs font-bold tracking-wider text-[var(--color-accent)]" aria-hidden="true">DAY</div>
-          <h2 className="mt-3 text-lg font-semibold text-[var(--color-text)]">Give this day a shape</h2>
-          <p className="mx-auto mt-1 max-w-md text-sm text-[var(--color-muted)]">Choose a saved On day or Off day template above. Then turn its time blocks into small quests by connecting your existing tasks.</p>
-          {templates.length === 0 && <p className="mt-4 text-xs text-[var(--color-muted)]">Start by creating a template with the button above.</p>}
+        <section className={`${cardClassName} p-4 sm:p-5`}>
+          <h2 className="text-base font-semibold text-[var(--color-text)]">Just this day</h2>
+          <p className="mb-3 mt-1 text-sm text-[var(--color-muted)]">Nothing is planned for {formatDate(dateKey)}. Make a plan that appears on this date only, or use a template below.</p>
+          <Button type="button" onClick={() => openForm('day')}>Plan this day</Button>
         </section>
       )}
+
+      <section className={`${cardClassName} p-4 sm:p-5`}>
+        <div className="flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <h2 className="text-base font-semibold text-[var(--color-text)]">Reusable templates</h2>
+            <p className="text-xs text-[var(--color-muted)]">Available on every date.</p>
+          </div>
+          <Button type="button" variant="secondary" size="sm" onClick={() => openForm('template')}>New template</Button>
+        </div>
+        {!templates.length && <p className="mt-3 text-sm text-[var(--color-muted)]">No templates yet. Create one for days you repeat.</p>}
+        <ul className="mt-2 divide-y divide-[var(--color-line)]">
+          {templates.map((template) => {
+            const starts = template.blocks.map((block) => block.startTime).sort();
+            const ends = template.blocks.map((block) => block.endTime).sort();
+            return (
+              <li key={template._id} className="flex flex-wrap items-center gap-2 py-3">
+                <div className="min-w-0 flex-1 basis-40">
+                  <h3 className="truncate text-sm font-medium text-[var(--color-text)]">{template.name}</h3>
+                  <p className="text-xs text-[var(--color-muted)]">{template.blocks.length} {template.blocks.length === 1 ? 'block' : 'blocks'}, {formatTime(starts[0])} – {formatTime(ends.at(-1))}</p>
+                </div>
+                <div className="flex items-center gap-1">
+                  {planQuery.isSuccess && !plan && (
+                    <Button type="button" size="sm" pending={applyMutation.isPending && applyMutation.variables === template._id} pendingText="Applying…" disabled={applyMutation.isPending} onClick={() => applyMutation.mutate(template._id)}>Use for this day</Button>
+                  )}
+                  <button type="button" className={quietButton} onClick={() => openForm('template', template)}>Edit</button>
+                  <button type="button" className={quietButton} onClick={() => { deleteMutation.reset(); setTemplateToDelete(template); }}>Delete</button>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      </section>
 
       <ConfirmModal
         isOpen={Boolean(templateToDelete)}
         title="Delete day template?"
         message="This removes the reusable template. Day plans already created from it will keep their saved time blocks."
         confirmText="Delete template"
-        loading={deleteTemplateMutation.isPending}
-        error={deleteTemplateMutation.error ? getApiErrorMessage(deleteTemplateMutation.error, 'Could not delete the template.') : undefined}
+        loading={deleteMutation.isPending}
+        error={deleteMutation.error ? getApiErrorMessage(deleteMutation.error, 'Could not delete the template.') : undefined}
         onCancel={() => setTemplateToDelete(null)}
-        onConfirm={() => deleteTemplateMutation.mutate(templateToDelete._id)}
+        onConfirm={() => deleteMutation.mutate(templateToDelete._id)}
       />
+      {notesEditor}
     </div>
   );
 }

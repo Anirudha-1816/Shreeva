@@ -40,3 +40,4 @@ fix(fitness): polish workout session UI and sync feedback
 Use an end-time-based rest timer, clarify sync states and errors, improve
 mobile layouts and dialogs, and make exercise menus dismiss accessibly.
 Add rest timer unit tests.
+

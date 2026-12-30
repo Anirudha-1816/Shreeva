@@ -9,6 +9,7 @@ import {
   createDayPlanTemplateSchema,
   dateKeySchema,
   updateDayPlanTemplateSchema,
+  updateBlockDescriptionSchema,
 } from '../validations/dayPlan.validator.js';
 import {
   assignTaskToBlock,
@@ -18,6 +19,8 @@ import {
   getDayPlan,
   getTemplates,
   updateTemplate,
+  updateTemplateBlockDescription,
+  updateDayPlanBlockDescription,
 } from '../controllers/dayPlan.controller.js';
 
 const router = Router();
@@ -40,9 +43,29 @@ router.use(auth);
 router.get('/templates', getTemplates);
 router.post('/templates', validate(createDayPlanTemplateSchema), createTemplate);
 router.put('/templates/:templateId', validateObjectIdParam('templateId'), validate(updateDayPlanTemplateSchema), updateTemplate);
+router.put(
+  '/templates/:templateId/blocks/:blockIndex/description',
+  validateObjectIdParam('templateId'),
+  (req, res, next) => {
+    if (!/^\d+$/.test(req.params.blockIndex)) return next(new ApiError(400, 'Invalid time block index'));
+    return next();
+  },
+  validate(updateBlockDescriptionSchema),
+  updateTemplateBlockDescription
+);
 router.delete('/templates/:templateId', validateObjectIdParam('templateId'), deleteTemplate);
 router.post('/plans', validate(createDayPlanSchema), createDayPlan);
 router.get('/plans/:dateKey', validateDateKeyParam, getDayPlan);
+router.put(
+  '/plans/:dateKey/blocks/:blockIndex/description',
+  validateDateKeyParam,
+  (req, res, next) => {
+    if (!/^\d+$/.test(req.params.blockIndex)) return next(new ApiError(400, 'Invalid time block index'));
+    return next();
+  },
+  validate(updateBlockDescriptionSchema),
+  updateDayPlanBlockDescription
+);
 router.put(
   '/plans/:dateKey/blocks/:blockIndex/task',
   validateDateKeyParam,

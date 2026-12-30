@@ -4,13 +4,17 @@ import mongoose from 'mongoose';
 import { DayPlan, DayPlanTemplate } from '../src/modules/dayPlanning/models/dayPlan.model.js';
 import {
   awardDayPlanCompletion,
+  createDayPlan,
   createTemplate,
   unlinkTaskFromPlans,
+  updateDayPlanBlockDescription,
+  updateTemplateBlockDescription,
 } from '../src/modules/dayPlanning/services/dayPlanService.js';
 import {
   assignDayPlanTaskSchema,
   createDayPlanSchema,
   createDayPlanTemplateSchema,
+  richDescriptionSchema,
 } from '../src/modules/dayPlanning/validations/dayPlan.validator.js';
 import { Task } from '../src/modules/tasks/models/task.model.js';
 import {
@@ -47,6 +51,198 @@ test('day-plan schemas validate local date keys, timezone, block ranges, and tas
   assert.equal(createDayPlanSchema.safeParse({ ...plan, timeZone: 'not/a-timezone' }).success, false);
   assert.equal(assignDayPlanTaskSchema.safeParse({ taskId: null }).success, true);
   assert.equal(assignDayPlanTaskSchema.safeParse({ taskId: 'not-an-id' }).success, false);
+});
+
+test('block descriptions accept safe TipTap JSON and reject unsafe nodes, colors, links, and oversized content', () => {
+  const valid = {
+    type: 'doc',
+    content: [{
+      type: 'paragraph',
+      content: [
+        { type: 'text', text: 'Focus ', marks: [{ type: 'bold' }] },
+        { type: 'text', text: 'today', marks: [{ type: 'link', attrs: { href: 'https://example.com' } }] },
+      ],
+    }],
+  };
+  assert.equal(richDescriptionSchema.safeParse(valid).success, true);
+  assert.equal(richDescriptionSchema.safeParse({
+    type: 'doc',
+    content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Planning note '.repeat(800) }] }],
+  }).success, true);
+  assert.equal(richDescriptionSchema.safeParse(null).success, true);
+  assert.equal(richDescriptionSchema.safeParse({
+    type: 'doc',
+    content: [{ type: 'script', content: [{ type: 'text', text: 'alert(1)' }] }],
+  }).success, false);
+  assert.equal(richDescriptionSchema.safeParse({
+    type: 'doc',
+    content: [{ type: 'paragraph', content: [{ type: 'text', text: 'unsafe', marks: [{
+      type: 'textStyle',
+      attrs: { color: 'url(javascript:alert(1))' },
+    }] }] }],
+  }).success, false);
+  assert.equal(richDescriptionSchema.safeParse({
+    type: 'doc',
+    content: [{ type: 'paragraph', content: [{ type: 'text', text: 'unsafe', marks: [{
+      type: 'link',
+      attrs: { href: 'javascript:alert(1)', target: '_blank', rel: 'noopener noreferrer nofollow', class: null, title: null },
+    }] }] }],
+  }).success, false);
+  assert.equal(richDescriptionSchema.safeParse({
+    type: 'doc',
+    content: [{ type: 'paragraph', content: [
+      { type: 'text', text: 'x'.repeat(17_000) },
+      { type: 'text', text: 'y'.repeat(17_000) },
+    ] }],
+  }).success, false);
+  assert.equal(richDescriptionSchema.safeParse({
+    type: 'doc',
+    content: [
+      { type: 'callout', attrs: { kind: 'note' }, content: [{ type: 'paragraph' }] },
+      {
+        type: 'collapsible',
+        attrs: { open: true },
+        content: [
+          { type: 'collapsibleSummary', content: [{ type: 'text', text: 'More' }] },
+          { type: 'paragraph', content: [{ type: 'text', text: 'Details' }] },
+        ],
+      },
+    ],
+  }).success, true);
+});
+
+test('day-plan template blocks allow optional rich descriptions', () => {
+  const result = createDayPlanTemplateSchema.safeParse({
+    name: 'Deep work',
+    blocks: [{
+      title: 'Focus',
+      startTime: '08:00',
+      endTime: '10:00',
+      description: { type: 'doc', content: [{ type: 'paragraph' }] },
+    }],
+  });
+  assert.equal(result.success, true);
+});
+
+test('updating a template description is scoped to its owner and block index', async () => {
+  const originalFindOne = DayPlanTemplate.findOne;
+  const userId = new mongoose.Types.ObjectId();
+  const templateId = new mongoose.Types.ObjectId();
+  let filter;
+  let modifiedPath;
+  const template = {
+    blocks: [{ title: 'Focus', description: null }],
+    markModified(path) { modifiedPath = path; },
+    async save() { return this; },
+  };
+  DayPlanTemplate.findOne = async (query) => {
+    filter = query;
+    return template;
+  };
+  const description = { type: 'doc', content: [{ type: 'paragraph' }] };
+
+  try {
+    const updated = await updateTemplateBlockDescription(userId, templateId, 0, description);
+    assert.deepEqual(filter, { _id: templateId, userId });
+    assert.equal(updated.blocks[0].description, description);
+    assert.equal(modifiedPath, 'blocks');
+    await assert.rejects(
+      updateTemplateBlockDescription(userId, templateId, 1, description),
+      (error) => error.statusCode === 404
+    );
+  } finally {
+    DayPlanTemplate.findOne = originalFindOne;
+  }
+});
+
+test('day plans copy optional descriptions from template blocks', async () => {
+  const originals = {
+    templateFindOne: DayPlanTemplate.findOne,
+    dayPlanExists: DayPlan.exists,
+    dayPlanCreate: DayPlan.create,
+    dayPlanFindOne: DayPlan.findOne,
+  };
+  const templateId = new mongoose.Types.ObjectId();
+  const description = { type: 'doc', content: [{ type: 'paragraph' }] };
+  let createdPlan;
+  DayPlanTemplate.findOne = () => ({
+    lean: async () => ({
+      _id: templateId,
+      name: 'Deep work',
+      blocks: [{ title: 'Focus', startTime: '08:00', endTime: '10:00', description }],
+    }),
+  });
+  DayPlan.exists = async () => null;
+  DayPlan.create = async (data) => {
+    createdPlan = data;
+    return { dateKey: data.dateKey };
+  };
+  DayPlan.findOne = () => ({
+    populate() {
+      return {
+        lean: async () => ({
+          ...createdPlan,
+          _id: new mongoose.Types.ObjectId(),
+          blocks: createdPlan.blocks.map((block) => ({ ...block, taskId: null })),
+        }),
+      };
+    },
+  });
+
+  try {
+    await createDayPlan(new mongoose.Types.ObjectId(), {
+      dateKey: '2026-03-09',
+      timeZone: 'Asia/Kolkata',
+      templateId: String(templateId),
+    });
+    assert.equal(createdPlan.blocks[0].description, description);
+  } finally {
+    DayPlanTemplate.findOne = originals.templateFindOne;
+    DayPlan.exists = originals.dayPlanExists;
+    DayPlan.create = originals.dayPlanCreate;
+    DayPlan.findOne = originals.dayPlanFindOne;
+  }
+});
+
+test('updating a day-plan description is scoped to owner and date', async () => {
+  const originalFindOne = DayPlan.findOne;
+  const userId = new mongoose.Types.ObjectId();
+  const dateKey = '2026-03-09';
+  const description = { type: 'doc', content: [{ type: 'paragraph' }] };
+  let queryCount = 0;
+  let filter;
+  let modifiedPath;
+  const plan = {
+    blocks: [{ title: 'Focus', taskId: null }],
+    markModified(path) { modifiedPath = path; },
+    async save() { return this; },
+  };
+  DayPlan.findOne = (query) => {
+    queryCount += 1;
+    if (queryCount === 1) {
+      filter = query;
+      return Promise.resolve(plan);
+    }
+    return {
+      populate() {
+        return {
+          lean: async () => ({
+            _id: new mongoose.Types.ObjectId(),
+            blocks: [{ ...plan.blocks[0], taskId: null }],
+          }),
+        };
+      },
+    };
+  };
+
+  try {
+    await updateDayPlanBlockDescription(userId, dateKey, 0, description);
+    assert.deepEqual(filter, { userId, dateKey });
+    assert.equal(plan.blocks[0].description, description);
+    assert.equal(modifiedPath, 'blocks');
+  } finally {
+    DayPlan.findOne = originalFindOne;
+  }
 });
 
 test('template creation scopes duplicate-name checks to the owning user', async () => {

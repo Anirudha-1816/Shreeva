@@ -20,6 +20,16 @@ export const updateTemplate = asyncHandler(async (req, res) => {
   res.json({ success: true, data: template });
 });
 
+export const updateTemplateBlockDescription = asyncHandler(async (req, res) => {
+  const template = await dayPlanService.updateTemplateBlockDescription(
+    req.user._id,
+    req.params.templateId,
+    Number(req.params.blockIndex),
+    req.body.description
+  );
+  res.json({ success: true, data: template });
+});
+
 export const deleteTemplate = asyncHandler(async (req, res) => {
   const result = await dayPlanService.deleteTemplate(req.user._id, req.params.templateId);
   res.json({ success: true, data: result });
@@ -41,6 +51,16 @@ export const assignTaskToBlock = asyncHandler(async (req, res) => {
     req.params.dateKey,
     Number(req.params.blockIndex),
     req.body.taskId
+  );
+  res.json({ success: true, data: plan });
+});
+
+export const updateDayPlanBlockDescription = asyncHandler(async (req, res) => {
+  const plan = await dayPlanService.updateDayPlanBlockDescription(
+    req.user._id,
+    req.params.dateKey,
+    Number(req.params.blockIndex),
+    req.body.description
   );
   res.json({ success: true, data: plan });
 });

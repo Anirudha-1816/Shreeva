@@ -58,11 +58,17 @@ export const dayPlanningApi = {
   getTemplates: (config = {}) => apiRequest(api.get('/day-planning/templates', config)),
   createTemplate: (data) => apiRequest(api.post('/day-planning/templates', data)),
   updateTemplate: (id, data) => apiRequest(api.put(`/day-planning/templates/${id}`, data)),
+  updateTemplateBlockDescription: (id, blockIndex, description) => apiRequest(
+    api.put(`/day-planning/templates/${id}/blocks/${blockIndex}/description`, { description })
+  ),
   deleteTemplate: (id) => apiRequest(api.delete(`/day-planning/templates/${id}`)),
   getPlan: (dateKey, config = {}) => apiRequest(
     api.get(`/day-planning/plans/${dateKey}`, config)
   ),
   createPlan: (data) => apiRequest(api.post('/day-planning/plans', data)),
+  updatePlanBlockDescription: (dateKey, blockIndex, description) => apiRequest(
+    api.put(`/day-planning/plans/${dateKey}/blocks/${blockIndex}/description`, { description })
+  ),
   assignTask: (dateKey, blockIndex, taskId) => apiRequest(
     api.put(`/day-planning/plans/${dateKey}/blocks/${blockIndex}/task`, { taskId })
   ),

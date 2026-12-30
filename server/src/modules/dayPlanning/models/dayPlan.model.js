@@ -4,6 +4,7 @@ const timeBlockSchema = new mongoose.Schema({
   title: { type: String, required: true, trim: true, maxlength: 80 },
   startTime: { type: String, required: true, match: /^([01]\d|2[0-3]):[0-5]\d$/ },
   endTime: { type: String, required: true, match: /^([01]\d|2[0-3]):[0-5]\d$/ },
+  description: { type: mongoose.Schema.Types.Mixed },
 }, { _id: false });
 
 const dayPlanTemplateSchema = new mongoose.Schema({
@@ -21,6 +22,7 @@ const dayPlanBlockSchema = new mongoose.Schema({
   startTime: { type: String, required: true, match: /^([01]\d|2[0-3]):[0-5]\d$/ },
   endTime: { type: String, required: true, match: /^([01]\d|2[0-3]):[0-5]\d$/ },
   taskId: { type: mongoose.Schema.Types.ObjectId, ref: 'Task', default: null },
+  description: { type: mongoose.Schema.Types.Mixed },
 }, { _id: false });
 
 const dayPlanSchema = new mongoose.Schema({

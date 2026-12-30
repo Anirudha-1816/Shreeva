@@ -53,6 +53,18 @@ export const updateTemplate = async (userId, templateId, data) => {
   return template;
 };
 
+export const updateTemplateBlockDescription = async (userId, templateId, blockIndex, description) => {
+  const template = await DayPlanTemplate.findOne({ _id: templateId, userId });
+  if (!template) throw new ApiError(404, 'Day template not found');
+  if (!Number.isInteger(blockIndex) || blockIndex < 0 || blockIndex >= template.blocks.length) {
+    throw new ApiError(404, 'Time block not found');
+  }
+  template.blocks[blockIndex].description = description;
+  template.markModified('blocks');
+  await template.save();
+  return template;
+};
+
 export const deleteTemplate = async (userId, templateId) => {
   const template = await DayPlanTemplate.findOneAndDelete({ _id: templateId, userId });
   if (!template) throw new ApiError(404, 'Day template not found');
@@ -82,6 +94,18 @@ export const getDayPlan = async (userId, dateKey) => {
   };
 };
 
+export const updateDayPlanBlockDescription = async (userId, dateKey, blockIndex, description) => {
+  const plan = await DayPlan.findOne({ userId, dateKey });
+  if (!plan) throw new ApiError(404, 'Day plan not found');
+  if (!Number.isInteger(blockIndex) || blockIndex < 0 || blockIndex >= plan.blocks.length) {
+    throw new ApiError(404, 'Time block not found');
+  }
+  plan.blocks[blockIndex].description = description;
+  plan.markModified('blocks');
+  await plan.save();
+  return getDayPlan(userId, dateKey);
+};
+
 export const createDayPlan = async (userId, { dateKey, timeZone, templateId }) => {
   const template = await DayPlanTemplate.findOne({ _id: templateId, userId }).lean();
   if (!template) throw new ApiError(404, 'Day template not found');
@@ -98,6 +122,7 @@ export const createDayPlan = async (userId, { dateKey, timeZone, templateId }) =
         title: block.title,
         startTime: block.startTime,
         endTime: block.endTime,
+        ...(block.description ? { description: block.description } : {}),
         taskId: null,
       })),
     });
